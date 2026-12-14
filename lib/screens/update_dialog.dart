@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart' hide Text;
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../services/lock_hold.dart';
+import '../services/screen_secure.dart';
+import '../services/update_check.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+import '../widgets/tx.dart';
+
+/// "Check for updates": looks for a newer Arthiq, downloads it inside the app
+/// and opens Android's installer. Android always asks for one tap on Install,
+/// and the first time it asks you to allow installs from Arthiq.
+Future<void> showUpdateDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const _UpdateDialog(),
+  );
+}
+
+enum _Step { checking, upToDate, available, downloading, error }
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog();
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  _Step step = _Step.checking;
+  String current = '';
+  String message = '';
+  ReleaseInfo? release;
+  (String, String)? file;
+  double progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    setState(() => step = _Step.checking);
+    try {
+      current = (await PackageInfo.fromPlatform()).version;
+      if (!Updater.configured) {
+        _fail('Updates are not set up for this build');
+        return;
+      }
+      final r = await Updater.latest();
+      if (!mounted) return;
+      if (r == null || compareVersions(r.version, current) <= 0) {
+        setState(() => step = _Step.upToDate);
+        return;
+      }
+      final f = await Updater.fileFor(r);
+      if (!mounted) return;
+      if (f == null) {
+        _fail('This update has no file for your phone yet');
+        return;
+      }
+      setState(() {
+        release = r;
+        file = f;
+        step = _Step.available;
+      });
+    } catch (_) {
+      _fail('Could not check. Try again when online');
+    }
+  }
+
+  void _fail(String m) {
+    if (!mounted) return;
+    setState(() {
+      message = m;
+      step = _Step.error;
+    });
+  }
+
+  Future<void> _install() async {
+    final f = file;
+    if (f == null) return;
+    setState(() {
+      step = _Step.downloading;
+      progress = 0;
+    });
+    try {
+      final path = await Updater.download(f.$1, f.$2, (p) {
+        if (mounted) setState(() => progress = p);
+      });
+      if (!mounted) return;
+      final r = await LockHold.run(() => ScreenSecure.installApk(path));
+      if (!mounted) return;
+      if (r == 'ok') {
+        Navigator.of(context).pop();
+      } else if (r == 'permission') {
+        setState(() {
+          message =
+              'Allow installs from Arthiq on the screen that opened, go back, then tap Update again.';
+          step = _Step.available;
+        });
+      } else {
+        _fail('Could not open the installer');
+      }
+    } catch (e) {
+      _fail(e is FormatException && e.message == 'checksum'
+          ? 'The download did not match. Try again.'
+          : 'Download failed. Check your internet and try again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final r = release;
+    Widget body;
+    switch (step) {
+      case _Step.checking:
+        body = Row(children: [
+          SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: t.gold)),
+          const SizedBox(width: 14),
+          Text('Checking for updates…'),
+        ]);
+      case _Step.upToDate:
+        body = Row(children: [
+          Icon(Icons.check_circle_rounded, color: Pal.income),
+          const SizedBox(width: 12),
+          Expanded(child: Text('You are up to date. Arthiq $current is the latest version.')),
+        ]);
+      case _Step.available:
+        body = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Arthiq ${r?.version ?? ''} is out. You have $current.',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            if ((r?.notes ?? '').isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                    child: Text(r!.notes,
+                        style: TextStyle(color: t.muted, height: 1.4))),
+              ),
+            ],
+            if (message.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(message, style: TextStyle(color: t.gold, height: 1.4)),
+            ],
+          ],
+        );
+      case _Step.downloading:
+        body = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Downloading the update…'),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress > 0 ? progress : null,
+                minHeight: 8,
+                color: t.gold,
+                backgroundColor: t.line,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('${(progress * 100).round()}%',
+                style: TextStyle(color: t.muted)),
+          ],
+        );
+      case _Step.error:
+        body = Row(children: [
+          Icon(Icons.error_outline_rounded, color: Pal.expense),
+          const SizedBox(width: 12),
+          Expanded(child: Text(message)),
+        ]);
+    }
+    return AlertDialog(
+      backgroundColor: t.surface,
+      title: Text(step == _Step.available || step == _Step.downloading
+          ? 'Update available'
+          : 'Check for updates'),
+      content: AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        child: body,
+      ),
+      actions: [
+        if (step == _Step.error)
+          TextButton(onPressed: _check, child: Text('Try again')),
+        if (step != _Step.downloading)
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(step == _Step.available ? 'Later' : 'Close')),
+        if (step == _Step.available)
+          TextButton(onPressed: _install, child: Text('Update')),
+      ],
+    );
+  }
+}

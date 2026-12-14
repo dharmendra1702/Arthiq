@@ -1,0 +1,264 @@
+package com.dws.arthiq
+
+import android.Manifest
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.view.WindowManager
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Arthiq SMS bridge. Exposes one method, "readInbox", that returns inbox
+ * messages newer than a timestamp. Messages are read on-device and handed to
+ * Dart for parsing; nothing is stored or sent anywhere from here.
+ */
+class MainActivity : FlutterFragmentActivity() {
+    private val channelName = "arthiq/sms"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arthiq/widget")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "update") {
+                    ArthiqWidgetProvider.save(
+                        applicationContext,
+                        call.argument<String>("title") ?: "ARTHIQ",
+                        call.argument<String>("amount") ?: "Arthiq",
+                        call.argument<String>("sub") ?: "",
+                        (call.argument<Number>("accent") ?: 0xFFD4AF37).toInt()
+                    )
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // Hides Arthiq from the recent-apps view and blocks screenshots while App lock is on.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arthiq/secure")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "setSecure") {
+                    val on = call.argument<Boolean>("on") ?: false
+                    runOnUiThread {
+                        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                    result.success(null)
+                } else if (call.method == "androidVersion") {
+                    result.success(android.os.Build.VERSION.RELEASE ?: "")
+                } else if (call.method == "pbkdf2") {
+                    // Fast native PBKDF2 so the vault opens in well under a second.
+                    val pin = call.argument<String>("pin") ?: ""
+                    val salt = call.argument<ByteArray>("salt") ?: ByteArray(0)
+                    val rounds = call.argument<Int>("rounds") ?: 200000
+                    val bits = (call.argument<Int>("bytes") ?: 64) * 8
+                    Thread {
+                        try {
+                            val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                                .generateSecret(PBEKeySpec(pin.toCharArray(), salt, rounds, bits))
+                                .encoded
+                            runOnUiThread { result.success(key) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("PBKDF2", e.message, null) }
+                        }
+                    }.start()
+                } else if (call.method == "keystoreSeal") {
+                    try {
+                        result.success(sealWithKeystore(call.argument<ByteArray>("data") ?: ByteArray(0)))
+                    } catch (e: Exception) {
+                        result.error("SEAL", e.message, null)
+                    }
+                } else if (call.method == "keystoreOpen") {
+                    try {
+                        result.success(openWithKeystore(call.argument<ByteArray>("data") ?: ByteArray(0)))
+                    } catch (e: Exception) {
+                        result.error("OPEN", e.message, null)
+                    }
+                } else if (call.method == "deviceInfo") {
+                    result.success(mapOf(
+                        "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                        "os" to "Android ${Build.VERSION.RELEASE}",
+                        "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                    ))
+                } else if (call.method == "networkType") {
+                    result.success(networkType())
+                } else if (call.method == "installApk") {
+                    result.success(installApk(call.argument<String>("path") ?: ""))
+                } else if (call.method == "keystoreForget") {
+                    try {
+                        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                        if (ks.containsAlias(VAULT_ALIAS)) ks.deleteEntry(VAULT_ALIAS)
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "readInbox") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+
+                if (checkSelfPermission(Manifest.permission.READ_SMS)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    result.error("PERMISSION", "READ_SMS is not granted", null)
+                    return@setMethodCallHandler
+                }
+
+                val since = (call.argument<Number>("since") ?: 0).toLong()
+                val limit = (call.argument<Number>("limit") ?: 600).toInt()
+
+                Thread {
+                    try {
+                        val rows = readInbox(since, limit)
+                        runOnUiThread { result.success(rows) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("READ", e.message, null) }
+                    }
+                }.start()
+            }
+    }
+
+    /** "wifi", "mobile", "none" or "other": used by Drive backup's Wi-Fi only switch. */
+    private fun networkType(): String {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "none"
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+                else -> if (cm.isActiveNetworkMetered) "mobile" else "other"
+            }
+        } catch (e: Exception) {
+            "other"
+        }
+    }
+
+    /**
+     * Opens Android's installer for a downloaded update. Returns "ok",
+     * "permission" (the person must first allow installs from Arthiq; the
+     * settings page is opened for them) or "error".
+     */
+    private fun installApk(path: String): String {
+        return try {
+            val file = File(path)
+            if (!file.exists()) return "error"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !packageManager.canRequestPackageInstalls()
+            ) {
+                val i = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+                return "permission"
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val i = Intent(Intent.ACTION_VIEW)
+            i.setDataAndType(uri, "application/vnd.android.package-archive")
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+            "ok"
+        } catch (e: Exception) {
+            "error"
+        }
+    }
+
+    private fun readInbox(since: Long, limit: Int): List<Map<String, Any?>> {
+        val uri = Uri.parse("content://sms/inbox")
+        val projection = arrayOf("address", "body", "date")
+        val out = ArrayList<Map<String, Any?>>()
+
+        val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val args = Bundle().apply {
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "date > ?")
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                    arrayOf(since.toString())
+                )
+                putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "date DESC")
+                putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+            }
+            contentResolver.query(uri, projection, args, null)
+        } else {
+            contentResolver.query(
+                uri, projection, "date > ?", arrayOf(since.toString()), "date DESC"
+            )
+        }
+
+        cursor?.use { c ->
+            val iAddress = c.getColumnIndex("address")
+            val iBody = c.getColumnIndex("body")
+            val iDate = c.getColumnIndex("date")
+            while (c.moveToNext() && out.size < limit) {
+                out.add(
+                    mapOf(
+                        "address" to c.getString(iAddress),
+                        "body" to c.getString(iBody),
+                        "date" to c.getLong(iDate)
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private val VAULT_ALIAS = "arthiq_vault_key"
+
+    /** AES-GCM with a hardware-backed key that never leaves the Android Keystore. */
+    private fun vaultKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(VAULT_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                VAULT_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun sealWithKeystore(plain: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, vaultKey())
+        return c.iv + c.doFinal(plain) // 12-byte iv first
+    }
+
+    private fun openWithKeystore(blob: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, blob.copyOfRange(0, 12)))
+        return c.doFinal(blob.copyOfRange(12, blob.size))
+    }
+}

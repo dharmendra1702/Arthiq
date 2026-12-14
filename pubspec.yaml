@@ -1,0 +1,68 @@
+name: arthiq
+description: Arthiq - a premium, private, offline-first money tracker.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  sqflite: ^2.4.1
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  shared_preferences: ^2.3.4
+  intl: any # version is pinned by flutter_localizations
+  fl_chart: ^1.3.2
+  flutter_animate: ^4.5.2
+  share_plus: ^13.3.1
+  file_picker: ^13.5.0
+  encrypt: ^5.0.3
+  crypto: ^3.0.6
+  pointycastle: ^3.9.1
+  permission_handler: ^12.0.0
+  url_launcher: ^6.3.1
+  package_info_plus: ^10.2.2
+  local_auth: ^2.3.0
+  google_sign_in: ^7.2.0
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/icon/arthiq_icon.png
+    - assets/brand/mark.png
+
+  # Fonts are bundled (SIL Open Font License) so the app never needs the
+  # internet. INTERNET is used for live gold/silver prices, exchange rates, the update check and the install/update report.
+  fonts:
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora_400Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Lora_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Lora_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Lora_700Bold.ttf
+          weight: 700
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat_400Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Caveat_500Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Caveat_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Caveat_700Bold.ttf
+          weight: 700
