@@ -26,7 +26,7 @@ const kCloudOn = kSupabaseUrl != '' && kSupabaseKey != '';
 /// The "Web application" OAuth client ID from Google Cloud (it is not a
 /// secret). Google Drive backup needs it. Paste it below or pass
 /// --dart-define=ARTHIQ_GOOGLE_CLIENT_ID=... See README, "Google Drive backup".
-const _pasteGoogleClientId = ''; // e.g. '1234-abc.apps.googleusercontent.com'
+const _pasteGoogleClientId = '668472635484-0lm3v9dl6cnr8408vb3qbasedilk9p6s.apps.googleusercontent.com'; // e.g. '1234-abc.apps.googleusercontent.com'
 const _envGoogle = String.fromEnvironment('ARTHIQ_GOOGLE_CLIENT_ID');
 const kGoogleServerClientId = _envGoogle != '' ? _envGoogle : _pasteGoogleClientId;
 
