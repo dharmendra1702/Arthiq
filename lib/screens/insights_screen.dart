@@ -38,6 +38,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final expense = s.total(TxType.expense, month);
     final saved = income - expense;
     final rate = income > 0 ? saved / income : 0.0;
+    // Savings only count once the last working day has come: until pay day the
+    // month would always look overspent.
+    final savingsReady = s.savingsReady(month);
 
     final by = s.spentByCategory(month).entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -82,11 +85,18 @@ class _InsightsScreenState extends State<InsightsScreen> {
               Expanded(
                   child: _Stat(
                       'Saved',
-                      income > 0 ? Fmt.percent(rate) : '–',
-                      rate >= 0 ? t.gold : Pal.expense,
+                      savingsReady && income > 0 ? Fmt.percent(rate) : '–',
+                      rate >= 0 ? t.gold : t.muted,
                       Icons.savings_rounded)),
             ],
           ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.06),
+          if (!savingsReady)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+              child: Text(
+                  'Savings appear after the last working day of the month.',
+                  style: TextStyle(color: t.muted, fontSize: 12.5)),
+            ),
           const SizedBox(height: 14),
           _card(
             context,

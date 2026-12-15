@@ -41,7 +41,12 @@ class _AddSheet extends StatefulWidget {
   State<_AddSheet> createState() => _AddSheetState();
 }
 
+/// Adding is three calm steps: amount and account, category, then the details
+/// (reason, date, time). Editing opens straight on the details, where every
+/// part can be changed by tapping it.
 class _AddSheetState extends State<_AddSheet> {
+  static const _stepAmount = 0, _stepCategory = 1, _stepDetails = 2;
+
   TxType type = TxType.expense;
   String amount = '0';
   int? accountId;
@@ -50,7 +55,11 @@ class _AddSheetState extends State<_AddSheet> {
   DateTime date = DateTime.now();
   String repeat = 'none';
   final note = TextEditingController();
-  final noteFocus = FocusNode();
+
+  int step = _stepAmount;
+  bool _forward = true;
+  late final bool _startedAtDetails;
+  bool _jumped = false; // jumped back from the details to change something
 
   bool get isEdit => widget.edit != null;
 
@@ -71,33 +80,86 @@ class _AddSheetState extends State<_AddSheet> {
       note.text = e.note;
     } else {
       accountId = s.accounts.isNotEmpty ? s.accounts.first.id : null;
-      categoryId = _firstCategory(s, TxType.expense);
     }
-    noteFocus.addListener(() => setState(() {}));
+    _startedAtDetails = e != null;
+    step = e != null ? _stepDetails : _stepAmount;
     note.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     note.dispose();
-    noteFocus.dispose();
     super.dispose();
   }
 
-  int? _firstCategory(AppState s, TxType t) {
-    if (t == TxType.transfer) return null;
-    final list = s.categoriesFor(t == TxType.income);
-    return list.isEmpty ? null : list.first.id;
+  // ─────────────── navigation between the steps ───────────────
+
+  void _go(int to) {
+    FocusScope.of(context).unfocus();
+    HapticFeedback.selectionClick();
+    setState(() {
+      _forward = to > step;
+      step = to;
+      if (to == _stepDetails) _jumped = false;
+    });
+  }
+
+  void _jumpTo(int to) {
+    _jumped = true;
+    _go(to);
+  }
+
+  bool get _atRoot =>
+      (step == _stepAmount && !_jumped) ||
+      (step == _stepDetails && _startedAtDetails);
+
+  void _back() {
+    if (step == _stepDetails) {
+      if (_startedAtDetails) {
+        Navigator.of(context).pop();
+      } else {
+        _go(type == TxType.transfer ? _stepAmount : _stepCategory);
+      }
+    } else if (_jumped) {
+      _go(_stepDetails);
+    } else if (step == _stepCategory) {
+      _go(_stepAmount);
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _nextFromAmount() {
+    final amt = double.tryParse(amount) ?? 0;
+    if (amt <= 0) {
+      HapticFeedback.heavyImpact();
+      toast(context, 'Enter an amount first');
+      return;
+    }
+    if (accountId == null) {
+      toast(context, 'Create an account first');
+      return;
+    }
+    if (type == TxType.transfer &&
+        (toAccountId == null || toAccountId == accountId)) {
+      toast(context, 'Pick two different accounts');
+      return;
+    }
+    if (_jumped) {
+      _go(_stepDetails);
+    } else {
+      _go(type == TxType.transfer ? _stepDetails : _stepCategory);
+    }
   }
 
   void _setType(TxType t) {
     final s = context.read<AppState>();
     HapticFeedback.selectionClick();
     setState(() {
+      if (t != type) categoryId = null; // categories differ per type
       type = t;
-      if (t == TxType.transfer) repeat = 'none'; // transfers cannot repeat
-      categoryId = _firstCategory(s, t);
       if (t == TxType.transfer) {
+        repeat = 'none'; // transfers cannot repeat
         toAccountId ??= s.accounts
             .where((a) => a.id != accountId)
             .map((a) => a.id)
@@ -122,28 +184,40 @@ class _AddSheetState extends State<_AddSheet> {
     });
   }
 
-  Future<void> _pickDate() async {
+  ThemeData _pickerTheme(BuildContext ctx) {
     final t = context.t;
+    return Theme.of(ctx).copyWith(
+      colorScheme: Theme.of(ctx).colorScheme.copyWith(
+            primary: t.gold,
+            onPrimary: t.onGold,
+            surface: t.surface,
+          ),
+    );
+  }
+
+  Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: date,
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: Theme.of(ctx).colorScheme.copyWith(
-                primary: t.gold,
-                onPrimary: t.onGold,
-                surface: t.surface,
-              ),
-        ),
-        child: child!,
-      ),
+      builder: (ctx, child) => Theme(data: _pickerTheme(ctx), child: child!),
     );
     if (picked != null) {
-      final now = DateTime.now();
-      setState(() =>
-          date = DateTime(picked.year, picked.month, picked.day, now.hour, now.minute));
+      setState(() => date =
+          DateTime(picked.year, picked.month, picked.day, date.hour, date.minute));
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(date),
+      builder: (ctx, child) => Theme(data: _pickerTheme(ctx), child: child!),
+    );
+    if (picked != null) {
+      setState(() => date = DateTime(
+          date.year, date.month, date.day, picked.hour, picked.minute));
     }
   }
 
@@ -154,6 +228,7 @@ class _AddSheetState extends State<_AddSheet> {
     if (amt <= 0) {
       HapticFeedback.heavyImpact();
       toast(context, 'Enter an amount first');
+      _jumpTo(_stepAmount);
       return;
     }
     if (accountId == null) {
@@ -163,6 +238,7 @@ class _AddSheetState extends State<_AddSheet> {
     if (type == TxType.transfer &&
         (toAccountId == null || toAccountId == accountId)) {
       toast(context, 'Pick two different accounts');
+      _jumpTo(_stepAmount);
       return;
     }
     final tx = TxItem(
@@ -236,127 +312,319 @@ class _AddSheetState extends State<_AddSheet> {
         TxType.expense => Pal.expense,
         TxType.income => Pal.income,
         TxType.transfer => context.t.gold2,
+        TxType.adjust => context.t.gold2,
       };
+
+  // ─────────────────────────── building ───────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    final t = context.t;
+    const titles = ['Amount', 'Choose category', 'Details'];
+    return PopScope(
+      canPop: _atRoot,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+                color: t.line, borderRadius: BorderRadius.circular(4)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 22, 0),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: _back,
+                  icon: Icon(_atRoot
+                      ? Icons.close_rounded
+                      : Icons.arrow_back_rounded),
+                ),
+                Expanded(
+                  child: Text(titles[step],
+                      style: AppText.display(20, color: t.text)),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.only(left: 5),
+                        width: i == step ? 22 : 8,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: i <= step ? t.gold : t.line,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: Offset(_forward ? 0.06 : -0.06, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(step),
+                child: switch (step) {
+                  _stepAmount => _amountStep(context),
+                  _stepCategory => _categoryStep(context),
+                  _ => _detailsStep(context),
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Step 1: how much, and from which account.
+  Widget _amountStep(BuildContext context) {
+    final s = context.watch<AppState>();
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        _TypeToggle(type: type, onChanged: _setType),
+        Expanded(
+          child: Center(
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 250),
+              style: AppText.display(54, color: _typeColor),
+              child: Text('${s.currency}$amount'),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Label(type == TxType.transfer ? 'From' : 'Account'),
+              _AccountPicker(
+                selected: accountId,
+                onChanged: (id) => setState(() => accountId = id),
+              ),
+              if (type == TxType.transfer) ...[
+                const SizedBox(height: 12),
+                _Label('To'),
+                _AccountPicker(
+                  selected: toAccountId,
+                  exclude: accountId,
+                  onChanged: (id) => setState(() => toAccountId = id),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: _Numpad(onKey: _key),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 18),
+          child: GoldButton(
+            label: _jumped ? 'Done' : 'Next',
+            icon: _jumped ? Icons.check_rounded : Icons.arrow_forward_rounded,
+            onTap: _nextFromAmount,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Step 2: pick a category with one tap. Skipping leaves it uncategorised.
+  Widget _categoryStep(BuildContext context) {
+    final s = context.watch<AppState>();
+    final cats = s.categoriesFor(type == TxType.income);
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final c in cats)
+                  AuChip(
+                    label: c.name,
+                    icon: iconFor(c.icon),
+                    color: c.colorValue,
+                    selected: categoryId == c.id,
+                    onTap: () {
+                      categoryId = c.id;
+                      _go(_stepDetails);
+                    },
+                  ),
+                AuChip(
+                  label: 'New',
+                  icon: Icons.add_rounded,
+                  selected: false,
+                  onTap: () async {
+                    final id = await showCategorySheet(context,
+                        isIncome: type == TxType.income);
+                    if (id != null) {
+                      categoryId = id;
+                      _go(_stepDetails);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 6, 22, 18),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: PressScale(
+              onTap: () {
+                categoryId = null;
+                _go(_stepDetails);
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: context.t.line),
+                ),
+                child: const Text('Skip',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Step 3: reason, date and time. Every part can be changed.
+  Widget _detailsStep(BuildContext context) {
     final s = context.watch<AppState>();
     final t = context.t;
-    final cats = s.categoriesFor(type == TxType.income);
-    // Use the real keyboard state: after the keyboard is dismissed with Back
-    // the note field keeps focus, which used to hide the number pad for good.
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final cat = s.cat(categoryId);
+    final from = s.acc(accountId);
+    final to = s.acc(toAccountId);
+    final nowish = date.difference(DateTime.now()).inMinutes.abs() < 2;
+
+    Widget tile(IconData icon, String label, VoidCallback onTap) => PressScale(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            decoration: BoxDecoration(
+                color: t.surface2, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: t.gold),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+        );
 
     return Column(
       children: [
-        const SizedBox(height: 10),
-        Container(
-          width: 40,
-          height: 4,
-          decoration:
-              BoxDecoration(color: t.line, borderRadius: BorderRadius.circular(4)),
-        ),
-        const SizedBox(height: 14),
-        _TypeToggle(type: type, onChanged: _setType),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => FocusScope.of(context).unfocus(),
-                  child: Center(
-                    child: AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 250),
-                      style: AppText.display(52, color: _typeColor),
-                      child: Text('${s.currency}$amount'),
-                    ),
+                // Summary: tap any part to change it.
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: t.surface2,
+                    borderRadius: BorderRadius.circular(22),
                   ),
-                ),
-                const SizedBox(height: 22),
-                if (type != TxType.transfer) ...[
-                  _Label('Category'),
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final c in cats)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: AuChip(
-                              label: c.name,
-                              icon: iconFor(c.icon),
-                              color: c.colorValue,
-                              selected: categoryId == c.id,
-                              onTap: () => setState(() => categoryId = c.id),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PressScale(
+                        onTap: () => _jumpTo(_stepAmount),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text('${s.currency}$amount',
+                                  style: AppText.display(40, color: _typeColor)),
                             ),
-                          ),
-                        AuChip(
-                          label: 'New',
-                          icon: Icons.add_rounded,
-                          selected: false,
-                          onTap: () async {
-                            final id = await showCategorySheet(context,
-                                isIncome: type == TxType.income);
-                            if (id != null) setState(() => categoryId = id);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                _Label(type == TxType.transfer ? 'From' : 'Account'),
-                _AccountPicker(
-                  selected: accountId,
-                  onChanged: (id) => setState(() => accountId = id),
-                ),
-                if (type == TxType.transfer) ...[
-                  const SizedBox(height: 18),
-                  _Label('To'),
-                  _AccountPicker(
-                    selected: toAccountId,
-                    exclude: accountId,
-                    onChanged: (id) => setState(() => toAccountId = id),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PressScale(
-                        onTap: _pickDate,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 15),
-                          decoration: BoxDecoration(
-                              color: t.surface2,
-                              borderRadius: BorderRadius.circular(16)),
-                          child: Row(
-                            children: [
-                              Icon(Icons.event_rounded, size: 18, color: t.gold),
-                              const SizedBox(width: 10),
-                              Text(Fmt.day(date),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600)),
-                            ],
-                          ),
+                            Icon(Icons.edit_outlined, size: 18, color: t.muted),
+                          ],
                         ),
                       ),
-                    ),
-                    if (!isEdit && type != TxType.transfer) ...[
-                      const SizedBox(width: 10),
-                      Expanded(child: _RepeatPicker(
-                        value: repeat,
-                        onChanged: (v) => setState(() => repeat = v),
-                      )),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          AuChip(
+                            label: from?.name ?? '?',
+                            icon: iconFor(from?.kind ?? 'cash'),
+                            color: from?.colorValue,
+                            selected: false,
+                            onTap: () => _jumpTo(_stepAmount),
+                          ),
+                          if (type == TxType.transfer)
+                            AuChip(
+                              label: to?.name ?? '?',
+                              icon: Icons.arrow_forward_rounded,
+                              color: to?.colorValue,
+                              selected: false,
+                              onTap: () => _jumpTo(_stepAmount),
+                            )
+                          else
+                            AuChip(
+                              label: cat?.name ?? 'Uncategorised',
+                              icon: iconFor(cat?.icon ?? 'other'),
+                              color: cat?.colorValue,
+                              selected: false,
+                              onTap: () => _jumpTo(_stepCategory),
+                            ),
+                        ],
+                      ),
                     ],
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 20),
+                _Label('Reason'),
+                TextField(
+                  controller: note,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: tr('Add a note (optional)'),
+                    prefixIcon: Icon(Icons.notes_rounded),
+                  ),
+                ),
                 _ReasonHints(
                   type: type,
                   categoryId: categoryId,
@@ -368,21 +636,44 @@ class _AddSheetState extends State<_AddSheet> {
                     setState(() {});
                   },
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: note,
-                  focusNode: noteFocus,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: tr('Add a note (optional)'),
-                    prefixIcon: Icon(Icons.notes_rounded),
-                  ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(child: _Label('Date and time')),
+                    if (!nowish)
+                      GestureDetector(
+                        onTap: () => setState(() => date = DateTime.now()),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(tr('Now'),
+                              style: TextStyle(
+                                  color: t.gold, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                  ],
                 ),
+                Row(
+                  children: [
+                    Expanded(
+                        flex: 3,
+                        child: tile(Icons.event_rounded, Fmt.fullDate(date),
+                            _pickDate)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        flex: 2,
+                        child: tile(Icons.schedule_rounded, Fmt.time(date),
+                            _pickTime)),
+                  ],
+                ),
+                if (!isEdit && type != TxType.transfer) ...[
+                  const SizedBox(height: 12),
+                  _RepeatPicker(
+                    value: repeat,
+                    onChanged: (v) => setState(() => repeat = v),
+                  ),
+                ],
                 if (isEdit) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 22),
                   PressScale(
                     onTap: _confirmDelete,
                     child: Container(
@@ -413,18 +704,10 @@ class _AddSheetState extends State<_AddSheet> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 6, 22, 18),
-          child: Column(
-            children: [
-              if (!keyboardOpen) ...[
-                _Numpad(onKey: _key),
-                const SizedBox(height: 10),
-              ],
-              GoldButton(
-                label: isEdit ? 'Save changes' : 'Save transaction',
-                icon: Icons.check_rounded,
-                onTap: _save,
-              ),
-            ],
+          child: GoldButton(
+            label: isEdit ? 'Save changes' : 'Save transaction',
+            icon: Icons.check_rounded,
+            onTap: _save,
           ),
         ),
       ],

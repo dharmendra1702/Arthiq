@@ -132,8 +132,7 @@ class _AccountTile extends StatelessWidget {
             ),
           ),
           Text(s.moneyIn(bal, a.currency),
-              style: AppText.display(20,
-                  color: bal < 0 ? Pal.expense : t.text)),
+              style: AppText.display(20, color: t.text)),
         ],
       ),
     );
@@ -247,6 +246,14 @@ Future<void> showAccountSheet(BuildContext context, {Account? edit}) {
             const SizedBox(height: 10),
             Center(
               child: TextButton.icon(
+                onPressed: () => showAdjustBalance(ctx, edit),
+                icon: Icon(Icons.tune_rounded, color: ctx.t.gold, size: 20),
+                label: Text('Adjust balance',
+                    style: TextStyle(color: ctx.t.gold)),
+              ),
+            ),
+            Center(
+              child: TextButton.icon(
                 onPressed: () async {
                   final s = ctx.read<AppState>();
                   final nav = Navigator.of(ctx);
@@ -290,6 +297,70 @@ Future<void> showAccountSheet(BuildContext context, {Account? edit}) {
           ],
         ],
       ),
+    ),
+  );
+}
+
+/// "My bank says X": type the real balance and Arthiq records the difference
+/// as an adjustment (never counted as income or spending).
+Future<void> showAdjustBalance(BuildContext context, Account a) {
+  final s = context.read<AppState>();
+  final current = s.balanceOf(a);
+  final ctrl = TextEditingController(
+      text: current == current.roundToDouble()
+          ? current.toInt().toString()
+          : current.toStringAsFixed(2));
+  return showAuSheet<void>(
+    context,
+    title: 'Adjust balance',
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setS) {
+        final t = ctx.t;
+        final target = double.tryParse(ctrl.text.trim());
+        final diff = target == null ? null : target - current;
+        final cur = a.currency;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${a.name}: ${s.moneyIn(current, cur)}',
+                style: TextStyle(color: t.muted)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              onChanged: (_) => setS(() {}),
+              keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true, signed: true),
+              decoration: InputDecoration(hintText: tr('Balance your bank shows')),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              diff == null || diff.abs() < 0.005
+                  ? tr('No change yet')
+                  : '${diff > 0 ? '+' : '-'}${s.moneyIn(diff.abs(), cur)} ${tr('will be recorded as an adjustment')}',
+              style: TextStyle(color: t.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tr('Adjustments appear in Activity and are not counted as income or spending.'),
+              style: TextStyle(color: t.muted, fontSize: 12.5),
+            ),
+            const SizedBox(height: 22),
+            GoldButton(
+              label: 'Update balance',
+              onTap: () async {
+                if (target == null) {
+                  toast(ctx, 'Enter a number');
+                  return;
+                }
+                final nav = Navigator.of(ctx);
+                await s.adjustBalance(a, target);
+                nav.pop();
+              },
+            ),
+          ],
+        );
+      },
     ),
   );
 }
