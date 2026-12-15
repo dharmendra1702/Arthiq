@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-enum TxType { expense, income, transfer }
+/// [adjust] is a balance correction: a signed amount that moves one account's
+/// balance but is never counted as income or spending.
+enum TxType { expense, income, transfer, adjust }
 
 class Account {
   final int? id;

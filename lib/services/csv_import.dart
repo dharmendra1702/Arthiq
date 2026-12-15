@@ -106,6 +106,9 @@ class CsvImport {
         return TxType.income;
       case 'transfer':
         return TxType.transfer;
+      case 'adjust':
+      case 'adjustment':
+        return TxType.adjust;
     }
     return null;
   }
@@ -144,11 +147,12 @@ class CsvImport {
     for (final r in all.skip(1)) {
       final d = _date(at(r, cDate));
       final t = _type(at(r, cType));
-      var a = double.tryParse(at(r, cAmt).replaceAll(',', ''))?.abs();
+      final rawAmt = double.tryParse(at(r, cAmt).replaceAll(',', ''));
+      var a = t == TxType.adjust ? rawAmt : rawAmt?.abs();
       if (t == TxType.transfer && (a == null || a <= 0)) {
         a = double.tryParse(at(r, cTransfer).replaceAll(',', ''))?.abs();
       }
-      if (d == null || t == null || a == null || a <= 0) continue;
+      if (d == null || t == null || a == null || a == 0 || (a < 0 && t != TxType.adjust)) continue;
       var note = clean(at(r, cNote));
       final desc = cDesc >= 0 && cDesc != cNote ? clean(at(r, cDesc)) : '';
       if (desc.isNotEmpty) note = note.isEmpty ? desc : '$note · $desc';

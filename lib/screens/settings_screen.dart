@@ -449,15 +449,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: s.hideIncome,
                   onChanged: s.setHideIncome,
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Transfers as income and expense',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('Count transfers in your monthly totals',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.transfersAsFlow,
-                  onChanged: s.setTransfersAsFlow,
-                ),
               ]),
               group('Security', [
                 SwitchListTile(

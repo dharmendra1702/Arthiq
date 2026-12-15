@@ -56,7 +56,6 @@ class AppState extends ChangeNotifier {
   bool widgetAmounts = false; // show amounts on the home-screen widget
   String language = 'en';
   Map<String, double> rates = {}; // currency symbol -> value of 1 unit in main currency
-  bool transfersAsFlow = false; // count transfers as income/expense
 
   // SMS tracking: 'unset' (not chosen yet) | 'manual' | 'sms'
   String trackMode = 'unset';
@@ -105,7 +104,6 @@ class AppState extends ChangeNotifier {
     if (!L10n.names.containsKey(language)) language = 'en';
     L10n.code = language;
     hideIncome = _prefs.getBool('hideIncome') ?? false;
-    transfersAsFlow = _prefs.getBool('transfersAsFlow') ?? false;
     lockSecs = _prefs.getInt('lockSecs') ?? 0;
     userAge = _prefs.getInt('age');
     confirmDelete = _prefs.getBool('confirmDelete') ?? true;
@@ -314,9 +312,48 @@ class AppState extends ChangeNotifier {
         case TxType.transfer:
           if (t.accountId == a.id) b -= t.amount;
           if (t.toAccountId == a.id) b += t.amount;
+        case TxType.adjust:
+          if (t.accountId == a.id) b += t.amount;
       }
     }
     return b;
+  }
+
+  /// Sets an account to the balance the bank shows. The gap is stored as an
+  /// Adjustment entry, so history stays honest and reports are not touched.
+  Future<bool> adjustBalance(Account a, double target) async {
+    final diff = target - balanceOf(a);
+    if (diff.abs() < 0.005) return false;
+    await addTx(TxItem(
+      type: TxType.adjust,
+      amount: double.parse(diff.toStringAsFixed(2)),
+      accountId: a.id!,
+      note: 'Balance adjustment',
+      date: DateTime.now().millisecondsSinceEpoch,
+    ));
+    return true;
+  }
+
+  /// Last Monday-to-Friday day of [m]'s month (public holidays are not known).
+  static DateTime lastWorkingDay(DateTime m) {
+    var d = DateTime(m.year, m.month + 1, 0);
+    while (d.weekday == DateTime.saturday || d.weekday == DateTime.sunday) {
+      d = d.subtract(const Duration(days: 1));
+    }
+    return d;
+  }
+
+  /// Savings are only meaningful once pay day has passed: earlier in the month
+  /// income has not arrived yet and "saved" would look negative.
+  bool savingsReady(DateTime m) {
+    final now = DateTime.now();
+    final cur = DateTime(now.year, now.month);
+    final mm = DateTime(m.year, m.month);
+    if (mm.isBefore(cur)) return true;
+    if (mm.isAfter(cur)) return false;
+    final last = lastWorkingDay(m);
+    return !DateTime(now.year, now.month, now.day)
+        .isBefore(DateTime(last.year, last.month, last.day));
   }
 
   double get totalBalance => accounts
@@ -388,12 +425,9 @@ class AppState extends ChangeNotifier {
     var sum = 0.0;
     for (final t in txs) {
       if (!inPeriod(t.date, month)) continue;
-      if (t.type == type ||
-          (transfersAsFlow &&
-              t.type == TxType.transfer &&
-              type != TxType.transfer)) {
-        sum += _amt(t);
-      }
+      // Transfers and balance adjustments only move money between accounts or
+      // correct a balance: they are never income or spending.
+      if (t.type == type) sum += _amt(t);
     }
     return sum;
   }
@@ -579,7 +613,7 @@ class AppState extends ChangeNotifier {
         amount: r.amount,
         accountId: a.id!,
         toAccountId: to?.id,
-        categoryId: r.type == TxType.transfer
+        categoryId: (r.type == TxType.transfer || r.type == TxType.adjust)
             ? null
             : await category(r.category, r.type == TxType.income),
         note: r.note,
@@ -774,12 +808,6 @@ class AppState extends ChangeNotifier {
   Future<void> setHideIncome(bool v) async {
     hideIncome = v;
     await _prefs.setBool('hideIncome', v);
-    notifyListeners();
-  }
-
-  Future<void> setTransfersAsFlow(bool v) async {
-    transfersAsFlow = v;
-    await _prefs.setBool('transfersAsFlow', v);
     notifyListeners();
   }
 

@@ -43,8 +43,10 @@ const List<String> kCategoryIconChoices = [
 
 class Fmt {
   static String money(double v, String cur, {bool compact = false}) {
-    final neg = v < 0;
-    final a = v.abs();
+    // Rounding noise such as -0.001 must read as a plain 0, never "-0".
+    final whole0 = v.abs() < 0.005;
+    final neg = !whole0 && v < 0;
+    final a = whole0 ? 0.0 : v.abs();
     String body;
     if (compact) {
       body = _compact(a);
@@ -75,6 +77,11 @@ class Fmt {
   }
 
   static String get _loc => L10n.code;
+
+  static String time(DateTime d) => DateFormat.jm(_loc).format(d);
+
+  /// Full date for editing, e.g. Mon, 14 Dec 2026.
+  static String fullDate(DateTime d) => DateFormat('EEE, d MMM y', _loc).format(d);
 
   static String day(DateTime d) {
     final now = DateTime.now();
