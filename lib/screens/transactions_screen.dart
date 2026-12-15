@@ -1,7 +1,6 @@
 import '../l10n/strings.dart';
 import 'more_screen.dart';
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';

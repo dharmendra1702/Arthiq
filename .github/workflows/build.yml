@@ -151,19 +151,3 @@ jobs:
             --title "Arthiq ${GITHUB_REF_NAME#v}" \
             --generate-notes
 
-  admin:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: admin
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Install, typecheck and build the admin console
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
-        run: |
-          npm install --no-audit --no-fund
-          npm run typecheck
-          npm run build

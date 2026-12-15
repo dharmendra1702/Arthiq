@@ -5,7 +5,6 @@ import '../services/lock_hold.dart';
 import '../services/screen_secure.dart';
 import '../services/update_check.dart';
 import '../theme/app_theme.dart';
-import '../widgets/common.dart';
 import '../widgets/tx.dart';
 
 /// "Check for updates": looks for a newer Arthiq, downloads it inside the app
