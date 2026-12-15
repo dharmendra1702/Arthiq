@@ -30,7 +30,8 @@ class ReleaseInfo {
     var j = json;
     if (j is List && j.isNotEmpty) j = j.first;
     if (j is! Map) return null;
-    String f(String k) => '${j[k] ?? ''}'.trim();
+    final map = j;
+    String f(String k) => '${map[k] ?? ''}'.trim();
     final v = f('version');
     if (v.isEmpty) return null;
     return ReleaseInfo(
