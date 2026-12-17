@@ -18,9 +18,12 @@ import 'update_dialog.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
-import 'drive_backup_screen.dart';
+import '../widgets/backup_card.dart';
+import 'appearance_screen.dart';
+import 'language_screen.dart';
 import 'privacy_screen.dart';
 import 'tracking_screen.dart';
+import '../widgets/segmented.dart';
 import '../widgets/tx.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -245,288 +248,228 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  Future<void> _editName(AppState s) => showAuSheet<void>(
+        context,
+        title: 'Your name',
+        builder: (ctx) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              onChanged: s.setName,
+              onSubmitted: (_) => Navigator.of(ctx).pop(),
+              decoration: InputDecoration(hintText: tr('Your name')),
+            ),
+            const SizedBox(height: 12),
+            GoldButton(
+                label: tr('Done'),
+                icon: Icons.check_rounded,
+                onTap: () => Navigator.of(ctx).pop()),
+          ],
+        ),
+      );
+
+  Future<void> _pickLockAfter(AppState s) => showAuSheet<void>(
+        context,
+        title: 'Lock after',
+        builder: (ctx) {
+          final st = ctx.watch<AppState>();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AuSegmented<int>(
+              options: const [
+                (0, 'Right away'),
+                (20, '20 sec'),
+                (60, '1 min'),
+                (300, '5 min'),
+              ],
+              value: st.lockSecs,
+              onChanged: s.setLockSecs,
+            ),
+            const SizedBox(height: 14),
+            Text(
+                'While locked, Arthiq is hidden from recent apps and screenshots are blocked. Exports, backups, restore and erase also ask for your lock.',
+                style: TextStyle(color: ctx.t.muted, fontSize: 13, height: 1.45)),
+          ]);
+        },
+      );
+
+  String _lockLabel(int secs) => switch (secs) {
+        0 => 'Right away',
+        20 => '20 sec',
+        60 => '1 min',
+        300 => '5 min',
+        _ => '$secs sec',
+      };
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final t = context.t;
-    const currencies = ['₹', '\$', '€', '£', '¥', 'AED ', 'S\$', '฿'];
 
-    Widget group(String title, List<Widget> children) => Padding(
-          padding: const EdgeInsets.only(bottom: 18),
+    void go(Widget page) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+    Widget card(List<Widget> rows) => Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: AuCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Column(children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                rows[i],
+                if (i != rows.length - 1)
+                  Divider(height: 1, thickness: 1, color: t.line),
+              ],
+            ]),
+          ),
+        );
+
+    Widget lead(IconData icon, Color? color) => Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+              color: (color ?? t.gold).withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, color: color ?? t.gold, size: 21),
+        );
+
+    Widget titles(String title, String? sub, Color? color) => Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                child: Text(tr(title).toUpperCase(),
-                    style: TextStyle(
-                        color: t.muted,
-                        fontSize: 11.5,
-                        letterSpacing: 1.6,
-                        fontWeight: FontWeight.w700)),
-              ),
-              AuCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: children),
-              ),
+              Text(title,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 15.5, color: color)),
+              if (sub != null && sub.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(sub,
+                    style: TextStyle(color: t.muted, fontSize: 12.5, height: 1.3)),
+              ],
             ],
           ),
         );
 
-    Widget action(IconData icon, String label, String sub, VoidCallback tap,
-            {Color? color, bool external = false}) =>
+    Widget row(IconData icon, String title, String? sub, VoidCallback tap,
+            {Color? color, bool external = false, bool chevron = true}) =>
         InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: busy ? null : tap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Icon(icon, color: color ?? t.gold, size: 22),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                              color: color)),
-                      Text(sub,
-                          style: TextStyle(color: t.muted, fontSize: 12.5)),
-                    ],
-                  ),
-                ),
-                if (external)
-                  Icon(Icons.open_in_new_rounded, color: t.gold, size: 20),
-              ],
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(children: [
+              lead(icon, color),
+              const SizedBox(width: 14),
+              titles(title, sub, color),
+              if (external)
+                Icon(Icons.open_in_new_rounded, color: t.muted, size: 19)
+              else if (chevron)
+                Icon(Icons.chevron_right_rounded, color: t.muted),
+            ]),
           ),
         );
 
+    Widget toggle(IconData icon, String title, String sub, bool value,
+            ValueChanged<bool> onChanged) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            lead(icon, null),
+            const SizedBox(width: 14),
+            titles(title, sub, null),
+            Switch(value: value, onChanged: busy ? null : onChanged),
+          ]),
+        );
+
+    final modeLabel = switch (s.themeMode) {
+      ThemeMode.system => 'System',
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+    };
+    final trackSub = s.trackMode == 'sms'
+        ? (s.pending.isEmpty
+            ? 'SMS + manual'
+            : '${tr('SMS + manual')} · ${s.pending.length} ${tr('to review')}')
+        : s.trackMode == 'manual'
+            ? 'Manual only'
+            : 'Not set yet - tap to choose';
+
     return Scaffold(
+      backgroundColor: t.bg,
       appBar: AppBar(
         backgroundColor: t.bg,
         surfaceTintColor: Colors.transparent,
-        title: Text('Settings', style: AppText.display(24)),
+        title: Text('Settings', style: AppText.display(26)),
       ),
       body: Stack(
         children: [
           ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
             children: [
-              group('Tracking', [
-                action(
-                  Icons.sms_rounded,
-                  'Transaction tracking',
-                  s.trackMode == 'sms'
-                      ? (s.pending.isEmpty
-                          ? 'SMS + manual'
-                          : 'SMS + manual · ${s.pending.length} to review')
-                      : s.trackMode == 'manual'
-                          ? 'Manual only'
-                          : 'Not set yet - tap to choose',
-                  () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const TrackingScreen())),
-                ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: BackupCard(),
+              ),
+              card([
+                row(Icons.sms_rounded, 'Transaction tracking', trackSub,
+                    () => go(const TrackingScreen())),
+                toggle(
+                    Icons.fingerprint_rounded,
+                    'App lock',
+                    'Ask for fingerprint, face or phone PIN when opening',
+                    s.appLock,
+                    (v) => _toggleLock(s, v)),
+                if (s.appLock)
+                  row(Icons.timer_outlined, 'Lock after', _lockLabel(s.lockSecs),
+                      () => _pickLockAfter(s)),
               ]),
-              group('Profile', [
-                TextField(
-                  controller: name,
-                  textCapitalization: TextCapitalization.words,
-                  onChanged: s.setName,
-                  decoration: InputDecoration(hintText: tr('Your name')),
-                ),
+              card([
+                row(Icons.palette_outlined, 'Appearance',
+                    '${tr(s.palette.label)} · ${tr(modeLabel)}',
+                    () => go(const AppearanceScreen())),
+                row(Icons.translate_rounded, 'Language',
+                    L10n.names[s.language] ?? 'English',
+                    () => go(const LanguageScreen())),
+                row(Icons.person_outline_rounded, 'Your name',
+                    s.userName.isEmpty ? tr('Add your name') : s.userName,
+                    () => _editName(s)),
               ]),
-              group('Currency', [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final c in currencies)
-                      AuChip(
-                        label: c.trim(),
-                        selected: s.currency == c,
-                        onTap: () => s.setCurrency(c),
-                      ),
-                  ],
-                ),
+              card([
+                toggle(Icons.visibility_off_outlined, 'Hide balances',
+                    'Mask amounts across the app', s.hideBalance, s.setHide),
+                toggle(Icons.trending_up_rounded, 'Hide income',
+                    'Mask income amounts everywhere', s.hideIncome, s.setHideIncome),
+                toggle(
+                    Icons.widgets_outlined,
+                    'Amounts on home-screen widget',
+                    'Off by default. Anyone who sees your home screen could read them',
+                    s.widgetAmounts,
+                    s.setWidgetAmounts),
+                toggle(
+                    Icons.delete_outline_rounded,
+                    'Ask before deleting',
+                    'Confirm before a transaction or asset is removed',
+                    s.confirmDelete,
+                    s.setConfirmDelete),
               ]),
-              group('Language', [
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final e in L10n.names.entries)
-                    AuChip(
-                      label: e.value,
-                      selected: s.language == e.key,
-                      onTap: () => s.setLanguage(e.key),
-                    ),
-                ]),
-                const SizedBox(height: 8),
-                Text(
-                    'The whole app changes to this language.',
-                    style: TextStyle(color: t.muted, fontSize: 12)),
-              ]),
-              group('Appearance', [
-                SizedBox(
-                  height: 112,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final p in AppPalette.values)
-                        _PaletteCard(
-                          palette: p,
-                          dark: Theme.of(context).brightness == Brightness.dark,
-                          selected: s.palette == p,
-                          onTap: () => s.setPalette(p),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    AuChip(
-                      label: 'System',
-                      icon: Icons.brightness_auto_rounded,
-                      selected: s.themeMode == ThemeMode.system,
-                      onTap: () => s.setTheme(ThemeMode.system),
-                    ),
-                    AuChip(
-                      label: 'Dark',
-                      icon: Icons.dark_mode_rounded,
-                      selected: s.themeMode == ThemeMode.dark,
-                      onTap: () => s.setTheme(ThemeMode.dark),
-                    ),
-                    AuChip(
-                      label: 'Light',
-                      icon: Icons.light_mode_rounded,
-                      selected: s.themeMode == ThemeMode.light,
-                      onTap: () => s.setTheme(ThemeMode.light),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Hide balances',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('Mask amounts across the app',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.hideBalance,
-                  onChanged: s.setHide,
-                ),
-              ]),
-              group('Money', [
-                Text('MONTH STARTS ON DAY',
-                    style: TextStyle(
-                        color: t.muted,
-                        fontSize: 11,
-                        letterSpacing: 1.4,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final d in const [1, 5, 10, 15, 20, 25, 28])
-                    AuChip(
-                      label: '$d',
-                      selected: s.startDay == d,
-                      onTap: () => s.setStartDay(d),
-                    ),
-                ]),
-                const SizedBox(height: 6),
-                Text('Budgets and monthly totals follow your pay cycle.',
-                    style: TextStyle(color: t.muted, fontSize: 12)),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Hide income',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('Mask income amounts everywhere',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.hideIncome,
-                  onChanged: s.setHideIncome,
-                ),
-              ]),
-              group('Security', [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('App lock',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                      'Ask for fingerprint, face or phone PIN when opening',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.appLock,
-                  onChanged: (v) => _toggleLock(s, v),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Amounts on home-screen widget',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                      'Off by default. Anyone who sees your home screen could read them',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.widgetAmounts,
-                  onChanged: s.setWidgetAmounts,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Ask before deleting',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                      'Confirm before a transaction or asset is removed',
-                      style: TextStyle(color: t.muted, fontSize: 12.5)),
-                  value: s.confirmDelete,
-                  onChanged: s.setConfirmDelete,
-                ),
-                if (s.appLock) ...[
-                  const SizedBox(height: 4),
-                  Text('LOCK AFTER',
-                      style: TextStyle(
-                          color: t.muted,
-                          fontSize: 11,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final o in const [
-                      [0, 'Right away'],
-                      [20, '20 sec'],
-                      [60, '1 min'],
-                      [300, '5 min'],
-                    ])
-                      ChoiceChip(
-                        label: Text(o[1] as String),
-                        selected: s.lockSecs == o[0],
-                        onSelected: (_) => s.setLockSecs(o[0] as int),
-                      ),
-                  ]),
-                  const SizedBox(height: 6),
-                  Text(
-                      'While locked, Arthiq is hidden from recent apps and screenshots are blocked. Exports, backups, restore and erase also ask for your lock.',
-                      style: TextStyle(color: t.muted, fontSize: 12)),
-                ],
-              ]),
-              group('Your data', [
-                action(Icons.table_chart_rounded, 'Export CSV',
+              card([
+                row(Icons.table_chart_rounded, 'Export CSV',
                     'Open in Excel or Google Sheets', () async {
-                          if (!await _unlocked()) return;
-                          await _run(() async {
-                          await _share(
-                              await BackupService.exportCsv(s), 'Arthiq transactions');
-                        });
-                        }),
-                action(Icons.data_object_rounded, 'Export JSON',
+                  if (!await _unlocked()) return;
+                  await _run(() async {
+                    await _share(
+                        await BackupService.exportCsv(s), 'Arthiq transactions');
+                  });
+                }),
+                row(Icons.data_object_rounded, 'Export JSON',
                     'Full readable copy of everything', () async {
-                          if (!await _unlocked()) return;
-                          await _run(() async {
-                          await _share(
-                              await BackupService.exportJson(s), 'Arthiq data');
-                        });
-                        }),
-                action(Icons.lock_rounded, 'Encrypted backup',
+                  if (!await _unlocked()) return;
+                  await _run(() async {
+                    await _share(
+                        await BackupService.exportJson(s), 'Arthiq data');
+                  });
+                }),
+                row(Icons.lock_rounded, 'Encrypted backup',
                     'AES-256, protected by your passphrase', () async {
                   if (!await _unlocked()) return;
                   final pass = await _askPass(confirm: true);
@@ -536,16 +479,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'Arthiq backup');
                   });
                 }),
-                action(Icons.file_download_rounded, 'Import CSV',
-                    'Add transactions from an Arthiq or similar CSV',
-                    _importCsv),
-                action(Icons.cloud_sync_rounded, 'Google Drive backup',
-                    'Manual, or automatic daily, weekly or monthly',
-                    () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const DriveBackupScreen()))),
-                action(Icons.restore_rounded, 'Restore backup',
+                row(Icons.file_download_rounded, 'Import CSV',
+                    'Add transactions from an Arthiq or similar CSV', _importCsv),
+                row(Icons.restore_rounded, 'Restore backup',
                     'From an .arthiq or .json file', _restore),
-                action(Icons.delete_forever_rounded, 'Erase all data',
+                row(Icons.delete_forever_rounded, 'Erase all data',
                     'Wipe everything and start fresh', () async {
                   if (!await _unlocked()) return;
                   final ok = await _confirm(
@@ -554,15 +492,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'Erase',
                   );
                   if (ok) await _run(s.eraseAll);
-                }, color: Pal.expense),
+                }, color: Pal.expense, chevron: false),
               ]),
-              group('About', [
-                Row(
-                  children: [
+              card([
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: Image.asset('assets/icon/arthiq_icon.png',
-                          width: 54, height: 54),
+                          width: 52, height: 52),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -573,35 +512,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           const SizedBox(height: 3),
                           Text(
                               version.isEmpty
-                                  ? kTagline
-                                  : 'Version $version · $kTagline',
-                              style:
-                                  TextStyle(color: t.muted, fontSize: 12.5)),
+                                  ? tr(kTagline)
+                                  : '${tr('Version')} $version · ${tr(kTagline)}',
+                              style: TextStyle(color: t.muted, fontSize: 12.5)),
                         ],
                       ),
                     ),
-                  ],
+                  ]),
                 ),
-                const SizedBox(height: 6),
-                action(Icons.shield_outlined, 'Privacy policy',
+                row(Icons.shield_outlined, 'Privacy policy',
                     'What stays on your phone and what is sent',
-                    () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const PrivacyScreen()))),
-                action(Icons.system_update_rounded, 'Check for updates',
-                    'Downloads and installs the new version inside the app', _checkUpdates),
-                action(Icons.mail_outline_rounded, 'Report a problem',
+                    () => go(const PrivacyScreen())),
+                row(Icons.system_update_rounded, 'Check for updates',
+                    'Downloads and installs the new version inside the app',
+                    _checkUpdates),
+                row(Icons.mail_outline_rounded, 'Report a problem',
                     'Email us what went wrong', _report),
-                action(Icons.verified_outlined, 'Dharma Web Services',
+                row(Icons.verified_outlined, 'Dharma Web Services',
                     'Visit our website', () => _open(kWebsiteUrl),
                     external: true),
-                action(Icons.apps_rounded, 'More apps by DWS',
-                    'Discover other apps from our studio',
-                    () => _open(kAppsUrl),
+                row(Icons.apps_rounded, 'More apps by DWS',
+                    'Discover other apps from our studio', () => _open(kAppsUrl),
                     external: true),
               ]),
-              Center(
-                child: Text('Your money data stays on this phone',
-                    style: TextStyle(color: t.muted, fontSize: 12.5)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Your data stays on this phone. Backups go to a private folder in your own Google Drive.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: t.muted, fontSize: 12.5, height: 1.45),
+                ),
               ),
             ],
           ),
@@ -613,85 +553,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-
-/// A small live preview of a colour theme.
-class _PaletteCard extends StatelessWidget {
-  const _PaletteCard({
-    required this.palette,
-    required this.dark,
-    required this.selected,
-    required this.onTap,
-  });
-  final AppPalette palette;
-  final bool dark;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final k = palette.tokens(dark);
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        width: 118,
-        margin: const EdgeInsets.only(right: 10),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: k.bg,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? k.gold : k.line,
-            width: selected ? 2 : 1,
-          ),
-          boxShadow: selected
-              ? [BoxShadow(color: k.gold.withValues(alpha: 0.35), blurRadius: 16)]
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 34,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [k.heroA, k.heroB]),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.only(left: 8),
-              child: Container(
-                width: 22,
-                height: 6,
-                decoration: BoxDecoration(
-                  gradient: k.grad,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(children: [
-              for (final c in [k.surface2, k.gold, k.gold2])
-                Container(
-                  width: 14,
-                  height: 14,
-                  margin: const EdgeInsets.only(right: 4),
-                  decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                ),
-            ]),
-            const Spacer(),
-            Text(palette.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: k.text, fontSize: 11.5, fontWeight: FontWeight.w700)),
-          ],
-        ),
       ),
     );
   }

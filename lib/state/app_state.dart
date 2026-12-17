@@ -141,15 +141,15 @@ class AppState extends ChangeNotifier {
       ['Gifts', 'gifts', 0xFFD4AF37],
       ['Other', 'other', 0xFF8E8A80],
     ];
+    // One list for everything: an entry is just income or spending by the
+    // type of the transaction it is used on, not by its category.
     const income = <List<Object>>[
       ['Salary', 'salary', 0xFF58D6A1],
       ['Freelance', 'freelance', 0xFF5BC0BE],
       ['Investments', 'investment', 0xFFD4AF37],
       ['Interest', 'interest', 0xFF81B29A],
-      ['Gifts', 'gifts', 0xFFD98BB0],
-      ['Other', 'other', 0xFF8E8A80],
     ];
-    for (final e in expense) {
+    for (final e in [...expense, ...income]) {
       await _db.insert(
         'categories',
         Category(
@@ -160,17 +160,6 @@ class AppState extends ChangeNotifier {
             .toMap(),
       );
     }
-    for (final e in income) {
-      await _db.insert(
-        'categories',
-        Category(
-                name: e[0] as String,
-                icon: e[1] as String,
-                color: e[2] as int,
-                isIncome: true)
-            .toMap(),
-      );
-    }
     await _db.insert(
       'accounts',
       const Account(name: 'Cash', kind: 'cash', initial: 0, color: 0xFFD4AF37)
@@ -178,7 +167,36 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Older installs kept separate income and spending categories, so names
+  /// like "Gifts" and "Other" exist twice. Fold each pair into the first one
+  /// and repoint everything that used the duplicate.
+  Future<void> _mergeDuplicateCategories() async {
+    final rows = await _db.all('categories');
+    final keep = <String, int>{};
+    for (final r in rows) {
+      final id = r['id'] as int;
+      final key = (r['name'] as String).trim().toLowerCase();
+      final first = keep[key];
+      if (first == null) {
+        keep[key] = id;
+        continue;
+      }
+      for (final t in const [
+        'transactions',
+        'budgets',
+        'recurring',
+        'pending',
+        'merchant_rules'
+      ]) {
+        await _db.exec(
+            'UPDATE $t SET category_id = ? WHERE category_id = ?', [first, id]);
+      }
+      await _db.delete('categories', id);
+    }
+  }
+
   Future<void> _load() async {
+    await _mergeDuplicateCategories();
     accounts = _sorted((await _db.all('accounts')).map(Account.fromMap).toList(),
         'accOrder', (a) => a.id);
     categories = _sorted(
@@ -270,13 +288,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> reorderCategories(bool income, int oldI, int newI) async {
+  Future<void> reorderCategories(int oldI, int newI) async {
     if (newI > oldI) newI--;
-    final mine = categoriesFor(income);
-    final other = categories.where((c) => c.isIncome != income).toList();
-    final c = mine.removeAt(oldI);
-    mine.insert(newI, c);
-    categories = income ? [...other, ...mine] : [...mine, ...other];
+    final c = categories.removeAt(oldI);
+    categories.insert(newI, c);
     await _prefs.setString('catOrder', jsonEncode([for (final x in categories) x.id]));
     notifyListeners();
   }
@@ -286,8 +301,8 @@ class AppState extends ChangeNotifier {
   Account? acc(int? id) => accounts.where((a) => a.id == id).firstOrNull;
   Category? cat(int? id) => categories.where((c) => c.id == id).firstOrNull;
 
-  List<Category> categoriesFor(bool income) =>
-      categories.where((c) => c.isIncome == income).toList();
+  /// The single category list, used for expenses and income alike.
+  List<Category> get categoryList => List.of(categories);
 
   String money(double v, {bool compact = false, bool mask = true}) {
     if (hideBalance && mask) return '$currency ••••';
@@ -557,7 +572,7 @@ class AppState extends ChangeNotifier {
     final rows = CsvImport.parse(text, defaultCurrency: currency);
     final accByName = {for (final a in accounts) a.name.toLowerCase(): a};
     final catByKey = {
-      for (final c in categories) '${c.isIncome}|${c.name.toLowerCase()}': c,
+      for (final c in categories) c.name.toLowerCase(): c,
     };
     final seen = {
       for (final t in txs)
@@ -587,19 +602,19 @@ class AppState extends ChangeNotifier {
       return made;
     }
 
-    Future<int?> category(String name, bool income) async {
+    Future<int?> category(String name) async {
       if (name.isEmpty) return null;
-      final key = '$income|${name.toLowerCase()}';
+      final key = name.toLowerCase();
       final have = catByKey[key];
       if (have != null) return have.id;
       final c = Category(
           name: name,
           icon: 'other',
           color: Pal.swatches[catByKey.length % Pal.swatches.length],
-          isIncome: income);
+          isIncome: false);
       final id = await _db.insert('categories', c.toMap());
       catByKey[key] = Category(
-          id: id, name: name, icon: 'other', color: c.color, isIncome: income);
+          id: id, name: name, icon: 'other', color: c.color, isIncome: false);
       return id;
     }
 
@@ -615,7 +630,7 @@ class AppState extends ChangeNotifier {
         toAccountId: to?.id,
         categoryId: (r.type == TxType.transfer || r.type == TxType.adjust)
             ? null
-            : await category(r.category, r.type == TxType.income),
+            : await category(r.category),
         note: r.note,
         date: r.date.millisecondsSinceEpoch,
       );
@@ -1030,7 +1045,7 @@ class AppState extends ChangeNotifier {
     final learned = rules[p.merchant.toLowerCase()];
     if (learned != null && cat(learned) != null) return learned;
     Category? pick(String name) => categories
-        .where((c) => c.isIncome == p.isIncome && c.name == name)
+        .where((c) => c.name == name)
         .firstOrNull;
     return (pick(p.categoryHint) ?? pick('Other'))?.id;
   }

@@ -247,7 +247,7 @@ Future<void> showBudgetSheet(BuildContext context, {Budget? edit}) {
                     selected: catId == null,
                     onTap: () => setS(() => catId = null),
                   ),
-                  for (final c in s.categoriesFor(false))
+                  for (final c in s.categoryList)
                     AuChip(
                       label: c.name,
                       icon: iconFor(c.icon),

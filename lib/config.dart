@@ -15,8 +15,8 @@ const kSupportEmail = 'dharmawebservice@gmail.com';
 ///   --dart-define=ARTHIQ_SUPABASE_URL=https://xxxx.supabase.co
 ///   --dart-define=ARTHIQ_SUPABASE_KEY=sb_publishable_...
 /// With either one empty, the app never contacts your server.
-const _pasteSupabaseUrl = ''; // e.g. 'https://abcdxyz.supabase.co'
-const _pasteSupabaseKey = ''; // e.g. 'sb_publishable_...'
+const _pasteSupabaseUrl = 'https://kxpjakatjnhyagfiskld.supabase.co';
+const _pasteSupabaseKey = 'sb_publishable__pjktFo0MTjUxee4GnU23g_SuSuWuc_'; // publishable key: safe in the app by design
 const _envUrl = String.fromEnvironment('ARTHIQ_SUPABASE_URL');
 const _envKey = String.fromEnvironment('ARTHIQ_SUPABASE_KEY');
 const kSupabaseUrl = _envUrl != '' ? _envUrl : _pasteSupabaseUrl;
