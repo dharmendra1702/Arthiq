@@ -30,7 +30,7 @@ Future<void> showPlannedSheet(BuildContext context) {
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setS) {
         final t = ctx.t;
-        final cats = s.categoriesFor(income);
+        final cats = s.categoryList;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -39,19 +39,13 @@ Future<void> showPlannedSheet(BuildContext context) {
                   label: 'Expense',
                   color: Pal.expense,
                   selected: !income,
-                  onTap: () => setS(() {
-                        income = false;
-                        categoryId = null;
-                      })),
+                  onTap: () => setS(() => income = false)),
               const SizedBox(width: 8),
               AuChip(
                   label: 'Income',
                   color: Pal.income,
                   selected: income,
-                  onTap: () => setS(() {
-                        income = true;
-                        categoryId = null;
-                      })),
+                  onTap: () => setS(() => income = true)),
             ]),
             const SizedBox(height: 14),
             TextField(

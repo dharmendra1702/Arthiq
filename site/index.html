@@ -1,33 +1,91 @@
-﻿<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arthiq - personal money tracker</title>
-<meta name="google-site-verification" content="vj7y9TRm-MoRxGVWhi_YZXCDz2N6jIpbiKQQtjI9DIs" />
-<meta name="description" content="Arthiq is a private personal money tracker app for Android by Dharma Web Services.">
-<style>
-body{font-family:system-ui,Arial,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1a1a1a}
-h1{margin-bottom:4px} a{color:#0a6b4a}
-</style>
+<title>Arthiq: a private money tracker for Android</title>
+<meta name="google-site-verification" content="vj7y9TRm-MoRxGVWhi_YZXCDz2N6jIpbiKQQtjI9DIs">
+<meta name="description" content="Arthiq is a private personal money tracker for Android by Dharma Web Services. Track spending, accounts and assets. Your data stays on your phone.">
+<meta name="theme-color" content="#08140F">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Arthiq: make your money meaningful">
+<meta property="og:description" content="A private money tracker for Android with live gold and silver prices, an asset manager, a private vault and Hindi, Telugu and Kannada.">
+<meta property="og:image" content="og.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="shortcut icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Arthiq</h1>
-<p><strong>A private personal money tracker for Android.</strong></p>
-<p>Arthiq helps you record expenses, income, accounts and assets, and see simple insights about your spending. Your data stays on your phone.</p>
+<div class="wrap">
+  <div class="bar">
+    <a class="brand" href="/"><img src="logo-192.png" alt="" width="38" height="38">Arthiq</a>
+    <nav aria-label="Main">
+      <a href="#inside">What's inside</a>
+      <a href="#data">Your data</a>
+      <a href="privacy.html">Privacy</a>
+      <a class="btn fill" href="https://www.dharmawebservice.in/applications" rel="noopener">Get the app</a>
+    </nav>
+  </div>
 
-<h2>What Arthiq does</h2>
-<p>You add your expenses and income, organise them into accounts and categories, and review your activity and insights.</p>
+  <header class="hero">
+    <div class="rule"></div>
+    <h1>Make your money meaningful.</h1>
+    <p class="lede">Arthiq is a private money tracker for Android. Record spending and income, follow your accounts and assets, and see where it all goes. Your data stays on your phone.</p>
+    <div class="cta">
+      <a class="btn fill" href="https://www.dharmawebservice.in/applications" rel="noopener">Get Arthiq</a>
+      <a class="btn line" href="privacy.html">Read the privacy policy</a>
+    </div>
+  </header>
 
-<h2>Google Drive backup</h2>
-<p>Arthiq can optionally back up your data to your own Google Drive, manually or automatically. It asks only for the <code>drive.appdata</code> permission, which lets the app create and read its own hidden backup files in your Drive. Arthiq cannot see or change any of your other Drive files. Backups are never sent to us or to anyone else, and you can restore them on a new phone.</p>
-<p>Arthiq's use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements.</p>
+  <div class="shots" aria-label="Screens from the app" tabindex="0">
+    <img src="img/01-home.jpg" alt="Home screen with balance, income and spending" width="540" height="960">
+    <img src="img/02-add-transaction.jpg" alt="Adding a transaction with earlier reasons suggested" width="540" height="960" loading="lazy">
+    <img src="img/03-insights.jpg" alt="Insights with a spending chart and month-end forecast" width="540" height="960" loading="lazy">
+    <img src="img/04-assets.jpg" alt="Assets with net worth and live gold and silver prices" width="540" height="960" loading="lazy">
+    <img src="img/05-private-vault.jpg" alt="Private vault unlock screen" width="540" height="960" loading="lazy">
+    <img src="img/06-themes.jpg" alt="Five colour themes in light and dark" width="540" height="960" loading="lazy">
+    <img src="img/07-languages.jpg" alt="Arthiq in English, Hindi, Telugu and Kannada" width="540" height="960" loading="lazy">
+    <img src="img/08-backup-and-lock.jpg" alt="Google Drive backup, SMS tracking and app lock settings" width="540" height="960" loading="lazy">
+  </div>
+</div>
 
-<h2>Privacy</h2>
-<p>Read the <a href="/privacy.html">Arthiq Privacy Policy</a>.</p>
+<section id="inside">
+  <div class="wrap">
+    <h2>What's inside</h2>
+    <p class="sub">Everything a household needs, with nothing that watches you.</p>
+    <div class="feat">
+      <div><h3>Quick, clear entries</h3><p>Add an expense, income or transfer in three steps. Reasons you used before are suggested as you type.</p></div>
+      <div><h3>Accounts and assets</h3><p>Cash, banks and cards next to gold, silver, shares, deposits and property, with one net worth.</p></div>
+      <div><h3>Live gold and silver</h3><p>Prices per gram refresh while you look, and your holdings follow them.</p></div>
+      <div><h3>Insights</h3><p>A category chart, six months of income and spending, and a forecast for the month end.</p></div>
+      <div><h3>Private vault</h3><p>Accounts and transactions behind their own PIN that appear nowhere else in the app.</p></div>
+      <div><h3>Your language</h3><p>English, Hindi, Telugu and Kannada, in five colour themes with light and dark modes.</p></div>
+      <div><h3>Budgets, goals and loans</h3><p>Monthly limits, savings goals, planned payments and money you lent or borrowed.</p></div>
+      <div><h3>Optional bank messages</h3><p>On supported builds, Arthiq can suggest transactions from bank and UPI messages. You approve each one.</p></div>
+    </div>
+  </div>
+</section>
 
-<h2>Contact</h2>
-<p>Dharma Web Services, Hyderabad, India<br>
-<a href="mailto:dharmawebservice@gmail.com">dharmawebservice@gmail.com</a></p>
+<section id="data" class="band">
+  <div class="wrap">
+    <h2>Your data stays yours</h2>
+    <p class="sub">Arthiq has no ads, no analytics tools and no sign-up.</p>
+    <div class="three">
+      <div><h3>On your phone</h3><p>Accounts, transactions, budgets, assets, notes and the vault are stored only on your phone. App lock uses your fingerprint or phone PIN.</p></div>
+      <div><h3>Google Drive backup</h3><p>If you turn it on, Arthiq saves a backup in a hidden folder of your own Google Drive, daily, weekly, monthly or by hand. It asks only for the <code>drive.appdata</code> permission, so it cannot see or change any other file in your Drive. Backups are never sent to us.</p></div>
+      <div><h3>What we receive</h3><p>Once at install and once per update: a random install ID, app version, Android version and phone model, the name and age you entered, and an approximate city. Never your transactions, balances, notes or messages.</p></div>
+    </div>
+    <p class="note">Arthiq's use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in the <a href="privacy.html">privacy policy</a>.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Arthiq by Dharma Web Services, Hyderabad, India</span>
+    <span><a href="privacy.html">Privacy policy</a> · <a href="mailto:dharmawebservice@gmail.com">dharmawebservice@gmail.com</a></span>
+  </div>
+</footer>
 </body>
 </html>

@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 import '../widgets/tx.dart';
+import 'categories_screen.dart';
 
 /// [edit] changes an existing transaction. [prefill] starts a new one with
 /// values filled in; with [pending] it also resolves that SMS detection.
@@ -156,7 +157,6 @@ class _AddSheetState extends State<_AddSheet> {
     final s = context.read<AppState>();
     HapticFeedback.selectionClick();
     setState(() {
-      if (t != type) categoryId = null; // categories differ per type
       type = t;
       if (t == TxType.transfer) {
         repeat = 'none'; // transfers cannot repeat
@@ -399,62 +399,76 @@ class _AddSheetState extends State<_AddSheet> {
   /// Step 1: how much, and from which account.
   Widget _amountStep(BuildContext context) {
     final s = context.watch<AppState>();
-    return Column(
-      children: [
-        const SizedBox(height: 12),
-        _TypeToggle(type: type, onChanged: _setType),
-        Expanded(
-          child: Center(
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 250),
-              style: AppText.display(54, color: _typeColor),
-              child: Text('${s.currency}$amount'),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
+    // Rough height of everything except the big amount. The amount takes the
+    // spare room on tall screens; on short or landscape screens the whole
+    // step scrolls instead of overflowing.
+    final fixed = type == TxType.transfer ? 506.0 : 424.0;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final amountH = (box.maxHeight - fixed).clamp(88.0, 300.0);
+        return SingleChildScrollView(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Label(type == TxType.transfer ? 'From' : 'Account'),
-              _AccountPicker(
-                selected: accountId,
-                onChanged: (id) => setState(() => accountId = id),
-              ),
-              if (type == TxType.transfer) ...[
-                const SizedBox(height: 12),
-                _Label('To'),
-                _AccountPicker(
-                  selected: toAccountId,
-                  exclude: accountId,
-                  onChanged: (id) => setState(() => toAccountId = id),
+              const SizedBox(height: 12),
+              _TypeToggle(type: type, onChanged: _setType),
+              SizedBox(
+                height: amountH,
+                child: Center(
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 250),
+                    style: AppText.display(54, color: _typeColor),
+                    child: Text('${s.currency}$amount'),
+                  ),
                 ),
-              ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Label(type == TxType.transfer ? 'From' : 'Account'),
+                    _AccountPicker(
+                      selected: accountId,
+                      onChanged: (id) => setState(() => accountId = id),
+                    ),
+                    if (type == TxType.transfer) ...[
+                      const SizedBox(height: 12),
+                      _Label('To'),
+                      _AccountPicker(
+                        selected: toAccountId,
+                        exclude: accountId,
+                        onChanged: (id) => setState(() => toAccountId = id),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: _Numpad(onKey: _key),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 4, 22, 18),
+                child: GoldButton(
+                  label: _jumped ? 'Done' : 'Next',
+                  icon: _jumped
+                      ? Icons.check_rounded
+                      : Icons.arrow_forward_rounded,
+                  onTap: _nextFromAmount,
+                ),
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: _Numpad(onKey: _key),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 4, 22, 18),
-          child: GoldButton(
-            label: _jumped ? 'Done' : 'Next',
-            icon: _jumped ? Icons.check_rounded : Icons.arrow_forward_rounded,
-            onTap: _nextFromAmount,
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
   /// Step 2: pick a category with one tap. Skipping leaves it uncategorised.
   Widget _categoryStep(BuildContext context) {
     final s = context.watch<AppState>();
-    final cats = s.categoriesFor(type == TxType.income);
+    final cats = s.categoryList;
     return Column(
       children: [
         Expanded(
@@ -480,8 +494,7 @@ class _AddSheetState extends State<_AddSheet> {
                   icon: Icons.add_rounded,
                   selected: false,
                   onTap: () async {
-                    final id = await showCategorySheet(context,
-                        isIncome: type == TxType.income);
+                    final id = await showCategorySheet(context);
                     if (id != null) {
                       categoryId = id;
                       _go(_stepDetails);
@@ -764,7 +777,12 @@ class _TypeToggle extends StatelessWidget {
           ),
           Row(
             children: [
-              for (final ty in TxType.values)
+              // Adjustment is never picked by hand, so only the first three.
+              for (final ty in const [
+                TxType.expense,
+                TxType.income,
+                TxType.transfer
+              ])
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -900,77 +918,6 @@ class _Numpad extends StatelessWidget {
     );
   }
 }
-
-/// Create a custom category. Returns the new category id.
-Future<int?> showCategorySheet(BuildContext context, {required bool isIncome}) {
-  final name = TextEditingController();
-  var icon = 'other';
-  var color = Pal.swatches.first;
-  return showAuSheet<int>(
-    context,
-    title: isIncome ? 'New income category' : 'New category',
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setS) {
-        final t = ctx.t;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: name,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(hintText: tr('Category name')),
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final k in kCategoryIconChoices)
-                  GestureDetector(
-                    onTap: () => setS(() => icon = k),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: icon == k
-                            ? Color(color).withValues(alpha: 0.18)
-                            : t.surface2,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: icon == k ? Color(color) : Colors.transparent,
-                            width: 1.3),
-                      ),
-                      child: Icon(iconFor(k),
-                          size: 22, color: icon == k ? Color(color) : t.muted),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            SwatchRow(selected: color, onChanged: (c) => setS(() => color = c)),
-            const SizedBox(height: 24),
-            GoldButton(
-              label: 'Add category',
-              onTap: () async {
-                final n = name.text.trim();
-                if (n.isEmpty) {
-                  toast(ctx, 'Give it a name');
-                  return;
-                }
-                final nav = Navigator.of(ctx);
-                final id = await ctx.read<AppState>().saveCategory(Category(
-                    name: n, icon: icon, color: color, isIncome: isIncome));
-                nav.pop(id);
-              },
-            ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 
 /// "Used before" chips: notes you entered earlier for this category.
 /// Tapping one fills the note only, never the amount.

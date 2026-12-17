@@ -28,6 +28,10 @@ class L10n {
     'kn': kKn,
   };
 
+  /// [word] in another language, for showing what a language looks like.
+  static String sample(String lang, String word) =>
+      lang == 'en' ? word : (_tables[lang]?[word] ?? word);
+
   static String? _builtFor;
   static Map<String, String> _exact = const {};
   static List<_Pattern> _patterns = const [];
