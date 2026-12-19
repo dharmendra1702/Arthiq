@@ -24,7 +24,7 @@ class PrivacyScreen extends StatelessWidget {
     ],
     [
       'Google Drive backup',
-      'If you turn it on, a copy of your data is saved in a hidden folder of your own Google Drive. It is not sent to us. The private vault is never included.',
+      'If you turn it on, a copy of your data is saved in a hidden folder of your own Google Drive. It is not sent to us. Your private vault is included, still encrypted, and only your vault PIN can open it.',
     ],
     [
       'Live prices and exchange rates',

@@ -118,6 +118,28 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                if (call.method == "diagnose") {
+                    // Is READ_SMS in this install's manifest, and is it allowed?
+                    val declared = try {
+                        val info = packageManager.getPackageInfo(
+                            packageName, PackageManager.GET_PERMISSIONS
+                        )
+                        info.requestedPermissions?.contains(Manifest.permission.READ_SMS) == true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    val granted = checkSelfPermission(Manifest.permission.READ_SMS) ==
+                        PackageManager.PERMISSION_GRANTED
+                    result.success(
+                        mapOf(
+                            "declared" to declared,
+                            "granted" to granted,
+                            "sdk" to Build.VERSION.SDK_INT
+                        )
+                    )
+                    return@setMethodCallHandler
+                }
+
                 if (call.method != "readInbox") {
                     result.notImplemented()
                     return@setMethodCallHandler

@@ -13,6 +13,19 @@ class RawSms {
   const RawSms(this.sender, this.body, this.date);
 }
 
+/// What this install knows about SMS access, for the "SMS not turning on?" help.
+class SmsDiag {
+  /// READ_SMS is listed in this install's manifest.
+  final bool declared;
+
+  /// The person has allowed it.
+  final bool granted;
+
+  /// Android API level (33 is Android 13).
+  final int sdk;
+  const SmsDiag(this.declared, this.granted, this.sdk);
+}
+
 /// Reads the SMS inbox through a tiny native bridge (MainActivity.kt).
 /// Nothing is sent anywhere: messages are read, parsed and discarded.
 class SmsReader {
@@ -37,6 +50,24 @@ class SmsReader {
 
   static Future<void> openSettings() async {
     await openAppSettings();
+  }
+
+  /// Null when the native side cannot answer (an older install).
+  static Future<SmsDiag?> diagnose() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>('diagnose');
+      if (m == null) return null;
+      return SmsDiag(
+        m['declared'] == true,
+        m['granted'] == true,
+        (m['sdk'] as num?)?.toInt() ?? 0,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
   }
 
   /// Inbox messages newer than [since] (epoch millis), newest first.

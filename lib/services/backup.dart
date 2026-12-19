@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pointycastle/export.dart' as pc;
 
 import '../state/app_state.dart';
+import 'vault.dart';
 
 class BackupException implements Exception {
   final String message;
@@ -68,6 +69,19 @@ class BackupService {
         utf8.encode(const JsonEncoder.withIndent('  ').convert(s.snapshot())),
       );
 
+  // ───────────── what a backup holds ─────────────
+
+  /// The data plus the private vault, for backups that keep it safe: the
+  /// encrypted file and Google Drive. The vault travels as the same encrypted
+  /// file it is on this phone, so it still needs the vault PIN to open.
+  /// CSV and JSON exports are plain text and never get this.
+  static Future<Map<String, dynamic>> fullSnapshot(AppState s) async {
+    final data = s.snapshot();
+    final vault = await VaultService.exportBytes();
+    if (vault != null) data['vault'] = base64Encode(vault);
+    return data;
+  }
+
   // ───────────── encrypted backup ─────────────
 
   static Uint8List _rand(int n) {
@@ -99,7 +113,7 @@ class BackupService {
           mode: enc.AESMode.cbc),
     );
     final cipher = encrypter
-        .encryptBytes(utf8.encode(jsonEncode(s.snapshot())),
+        .encryptBytes(utf8.encode(jsonEncode(await fullSnapshot(s))),
             iv: enc.IV(ivBytes))
         .bytes;
 
@@ -127,7 +141,9 @@ class BackupService {
 
   // ───────────── restore ─────────────
 
-  static Future<void> restore(
+  /// Restores the data. Returns the encrypted vault file when the backup
+  /// holds one: the caller then asks for its PIN (see offerVaultRestore).
+  static Future<Uint8List?> restore(
       AppState s, Uint8List bytes, String? pass) async {
     Map<String, dynamic> data;
     try {
@@ -168,5 +184,12 @@ class BackupService {
     } catch (_) {
       throw const BackupException('The backup is incomplete or from an incompatible version.');
     }
+    final v = data['vault'];
+    if (v is String && v.isNotEmpty) {
+      try {
+        return base64Decode(v);
+      } catch (_) {}
+    }
+    return null;
   }
 }

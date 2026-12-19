@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/app_state.dart';
+import 'backup.dart';
 import 'drive_backup.dart';
 import 'screen_secure.dart';
 
@@ -87,7 +88,8 @@ class AutoBackup {
       }
       await p.setString(_kTry, now.toUtc().toIso8601String());
       try {
-        await DriveBackup().backUp(jsonEncode(s.snapshot()), silent: !force);
+        await DriveBackup()
+            .backUp(jsonEncode(await BackupService.fullSnapshot(s)), silent: !force);
         await p.setString(_kLast, DateTime.now().toUtc().toIso8601String());
         await p.setString(_kErr, '');
         return null;
