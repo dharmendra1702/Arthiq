@@ -156,7 +156,7 @@ def main() -> int:
     print("  1. BACK UP arthiq-release.jks and arthiq-release.secrets.txt now")
     print("     (password manager, or a private drive). If you lose them you")
     print("     can never publish an update that installs over the old app.")
-    print("  2. Build:  flutter build apk --release --dart-define=ARTHIQ_SMS=false")
+    print("  2. Build:  flutter build apk --release --split-per-abi")
     print("  3. Add the 4 secrets to GitHub so tagged releases are signed too.")
     print("  Never commit or share these files.")
     return 0

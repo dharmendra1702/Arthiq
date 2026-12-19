@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
+import '../config.dart';
 import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -137,7 +138,11 @@ class MoreScreen extends StatelessWidget {
           item(Icons.search_rounded, 'Reports & search',
               'Find anything, filter and total it', const ReportsScreen(), 5),
           item(Icons.tune_rounded, 'Settings',
-              'Tracking, theme, backup and export', const SettingsScreen(), 6),
+              kSmsEnabled
+                  ? 'Tracking, theme, backup and export'
+                  : 'Theme, backup and export',
+              const SettingsScreen(),
+              6),
         ],
       ),
     );

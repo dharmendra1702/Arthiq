@@ -414,8 +414,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: BackupCard(),
               ),
               card([
-                row(Icons.sms_rounded, 'Transaction tracking', trackSub,
-                    () => go(const TrackingScreen())),
+                if (kSmsEnabled)
+                  row(Icons.sms_rounded, 'Transaction tracking', trackSub,
+                      () => go(const TrackingScreen())),
                 toggle(
                     Icons.fingerprint_rounded,
                     'App lock',

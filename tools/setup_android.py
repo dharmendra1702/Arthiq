@@ -54,14 +54,14 @@ print("Wrote", target.relative_to(root), "(package " + package + ")")
 
 # 2 + 3. Manifest -------------------------------------------------------------
 xml = manifest.read_text(encoding="utf-8")
-if os.environ.get("ARTHIQ_SMS", "1") == "0":
-    # Build without SMS reading: Play Protect will not block side-loading it.
+if os.environ.get("ARTHIQ_SMS", "0").lower() not in ("1", "true"):
+    # SMS reading is off by default: Play Protect blocks side-loaded apps that ask for it.
     xml = re.sub(
         r'[ \t]*<uses-permission android:name="android.permission.READ_SMS"\s*/>[ \t]*\n?',
         "",
         xml,
     )
-    print("Building WITHOUT SMS reading (READ_SMS removed)")
+    print("SMS reading is OFF (READ_SMS removed). For a Google Play build set ARTHIQ_SMS=1.")
 elif "android.permission.READ_SMS" not in xml:
     xml = xml.replace(
         "<application",

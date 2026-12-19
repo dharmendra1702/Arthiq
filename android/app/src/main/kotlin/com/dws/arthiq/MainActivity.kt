@@ -1,6 +1,7 @@
 package com.dws.arthiq
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -108,7 +109,7 @@ class MainActivity : FlutterFragmentActivity() {
                     try {
                         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                         if (ks.containsAlias(VAULT_ALIAS)) ks.deleteEntry(VAULT_ALIAS)
-                    } catch (_: Exception) {
+                    } catch (ignored: Exception) {
                     }
                     result.success(null)
                 } else {
@@ -189,8 +190,8 @@ class MainActivity : FlutterFragmentActivity() {
      */
     private fun installApk(path: String): String {
         return try {
-            val file = File(path)
-            if (!file.exists()) return "error"
+            val src = File(path)
+            if (!src.exists()) return "error: the downloaded file is missing"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !packageManager.canRequestPackageInstalls()
             ) {
@@ -202,14 +203,33 @@ class MainActivity : FlutterFragmentActivity() {
                 startActivity(i)
                 return "permission"
             }
+            // Copy into a folder the FileProvider is sure to cover, so the
+            // download location can never be the reason this fails.
+            val dir = File(cacheDir, "updates")
+            dir.mkdirs()
+            val file = File(dir, "arthiq-update.apk")
+            src.copyTo(file, overwrite = true)
+            try { src.delete() } catch (ignored: Exception) {}
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val i = Intent(Intent.ACTION_VIEW)
-            i.setDataAndType(uri, "application/vnd.android.package-archive")
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(i)
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+            val mime = "application/vnd.android.package-archive"
+            try {
+                val i = Intent(Intent.ACTION_INSTALL_PACKAGE)
+                i.setDataAndType(uri, mime)
+                i.clipData = ClipData.newRawUri("", uri)
+                i.addFlags(flags)
+                i.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                startActivity(i)
+            } catch (first: Exception) {
+                val i = Intent(Intent.ACTION_VIEW)
+                i.setDataAndType(uri, mime)
+                i.clipData = ClipData.newRawUri("", uri)
+                i.addFlags(flags)
+                startActivity(i)
+            }
             "ok"
         } catch (e: Exception) {
-            "error"
+            "error: " + e.javaClass.simpleName + " " + (e.message ?: "").take(140)
         }
     }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
+import '../config.dart';
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
@@ -170,17 +171,19 @@ Future<void> showAccountSheet(BuildContext context, {Account? edit}) {
             decoration: InputDecoration(
                 hintText: tr('Starting balance (optional)')),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: hint,
-            keyboardType: TextInputType.number,
-            maxLength: 4,
-            decoration: InputDecoration(
-              hintText: tr('Last 4 digits of account/card (for SMS)'),
-              counterText: '',
-              prefixIcon: Icon(Icons.sms_rounded),
+          if (kSmsEnabled) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: hint,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: InputDecoration(
+                hintText: tr('Last 4 digits of account/card (for SMS)'),
+                counterText: '',
+                prefixIcon: Icon(Icons.sms_rounded),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: cur,
