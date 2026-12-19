@@ -101,25 +101,19 @@ jobs:
             echo "APK is signed with the debug key"; exit 1
           fi
 
-      - name: Keep the SMS build, then build the no-SMS APK
+      - name: Check the APK does not ask for SMS access
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk build/arthiq-sms.apk
-          ARTHIQ_SMS=0 python3 tools/setup_android.py
-          flutter build apk --release --dart-define=ARTHIQ_SMS=false --build-number=${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk build/arthiq-manual.apk
           aapt2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
-          if "$aapt2" dump permissions build/arthiq-manual.apk | grep -q READ_SMS; then
-            echo "The manual APK still asks for READ_SMS"; exit 1
+          if "$aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk | grep -q READ_SMS; then
+            echo "The APK asks for READ_SMS, so Play Protect would block it"; exit 1
           fi
-          "$aapt2" dump permissions build/arthiq-sms.apk | grep -q READ_SMS || { echo "The SMS APK lost READ_SMS"; exit 1; }
           echo "Permissions check passed"
 
       - name: Name the files
         run: |
           v="$(grep '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9.]+).*/\1/')"
           mkdir -p dist
-          cp build/arthiq-manual.apk "dist/arthiq-$v.apk"
-          cp build/arthiq-sms.apk "dist/arthiq-$v-sms.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/arthiq-$v.apk"
           cp build/app/outputs/bundle/release/app-release.aab "dist/arthiq-$v.aab"
           (cd dist && sha256sum * > SHA256SUMS.txt)
           ls -la dist

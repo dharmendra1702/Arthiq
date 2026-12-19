@@ -26,8 +26,10 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _last = 6; // the "all set" page
-  static const _steps = 6; // pages shown in the progress dots
+  // Welcome, try it, name, look, private vault, [tracking only when SMS
+  // reading is built in], then "all set".
+  static const _last = kSmsEnabled ? 6 : 5; // the "all set" page
+  static const _steps = _last; // pages shown in the progress dots
 
   final _page = PageController();
   final _name = TextEditingController();
@@ -91,12 +93,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  String get _cta => switch (_i) {
-        0 => 'Get started',
-        5 => 'Start using Arthiq',
-        6 => 'Open Arthiq',
-        _ => 'Next',
-      };
+  String get _cta {
+    if (_i == 0) return 'Get started';
+    if (_i == _last - 1) return 'Start using Arthiq';
+    if (_i == _last) return 'Open Arthiq';
+    return 'Next';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,9 +127,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     _NamePage(name: _name, age: _age),
                     const _LookPage(),
                     const _VaultPage(),
-                    _TrackPage(
-                        pick: _pick,
-                        onPick: (v) => setState(() => _pick = v)),
+                    if (kSmsEnabled)
+                      _TrackPage(
+                          pick: _pick,
+                          onPick: (v) => setState(() => _pick = v)),
                     _DonePage(active: _i == _last, name: _name.text.trim()),
                   ],
                 ),
@@ -187,7 +190,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
             const Spacer(),
-            if (_i < 5)
+            if (_i < _last - 1)
               TextButton(
                 onPressed: _skip,
                 child: Text('Skip', style: TextStyle(color: t.muted)),

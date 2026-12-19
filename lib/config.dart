@@ -30,9 +30,10 @@ const _pasteGoogleClientId = '668472635484-0lm3v9dl6cnr8408vb3qbasedilk9p6s.apps
 const _envGoogle = String.fromEnvironment('ARTHIQ_GOOGLE_CLIENT_ID');
 const kGoogleServerClientId = _envGoogle != '' ? _envGoogle : _pasteGoogleClientId;
 
-/// SMS tracking can be left out of a build. Phones in some regions (India
-/// included) make Google Play Protect block side-loaded apps that ask for SMS
-/// access, so the APK you install by hand is built without it:
-///   ARTHIQ_SMS=0 python tools/setup_android.py
-///   flutter build apk --release --dart-define=ARTHIQ_SMS=false
-const kSmsEnabled = bool.fromEnvironment('ARTHIQ_SMS', defaultValue: true);
+/// SMS reading is switched OFF. Google Play Protect blocks any app installed
+/// from a website or file manager if it asks for SMS access (India included),
+/// so the build you share from your own site must not have it. The code stays
+/// in the project for a Google Play release, where it can be switched on:
+///   ARTHIQ_SMS=1 python tools/setup_android.py
+///   flutter build appbundle --release --dart-define=ARTHIQ_SMS=true
+const kSmsEnabled = bool.fromEnvironment('ARTHIQ_SMS', defaultValue: false);

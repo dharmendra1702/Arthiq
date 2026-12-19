@@ -8,7 +8,7 @@ Make your money meaningful. A private, offline-first money tracker for Android, 
 - **Reason history:** pick a category and Arthiq suggests what you entered there before ("gobi, 50"). Tap one to fill the note (only the reason is suggested, not the amount).
 - **Assets and live prices:** gold, silver, shares, deposits, property, vehicles and more, with gain or loss, a mix chart and net worth. Gold and silver (per gram) refresh by themselves from the internet about once a minute while the Assets screen is open, and assets with a symbol (`GOLD`, `SILVER`, or a ticker such as `RELIANCE.NS`) follow the live price. Prices are international market prices, not shop rates. Exchange rates for other currencies can be fetched with one tap.
 - **Private vault:** separate private accounts and transactions in their own encrypted file. There is no button for it: tap the logo on Home five times. The vault PIN, fingerprint unlock and every vault setting live inside the vault. Vault entries never appear in totals, charts, search, CSV or JSON exports, or the widget. Google Drive backups and encrypted backup files carry the vault as its own encrypted file, and restoring it asks for the vault PIN. If the PIN is forgotten the vault cannot be opened. The welcome pages explain how to open and set it up, and nothing in the app mentions it afterwards.
-- **SMS tracking (optional):** Settings, Tracking. Choose "SMS + manual" or "Manual only".
+- **SMS tracking: switched off in this version.** Google Play Protect blocks any app installed from a website or file manager if it asks for SMS access (India included), so the build you share from your own site has no SMS permission. The SMS code stays in the project and is hidden; see "SMS reading, for a Google Play build" below.
 - **Five themes**, each in light and dark, following the phone by default: Emerald, Sapphire, Rosewood, Graphite, Saffron.
 - **No swipe to delete.** Delete from inside an item, with a confirmation you can switch off.
 - **Exchange rates:** More, Exchange rates is a converter you can open any time (22 currencies, live rates), plus the rates Arthiq uses for accounts in other currencies.
@@ -32,11 +32,10 @@ PowerShell (Windows):
 flutter create . --org com.dws --project-name arthiq --platforms=android
 Remove-Item test\widget_test.dart -Force
 python tools\make_keystore.py
-$env:ARTHIQ_SMS = "0"
 python tools\setup_android.py
 Add-Content android\gradle.properties "`nkotlin.incremental=false"
 flutter pub get
-flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --dart-define=ARTHIQ_SMS=false
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
 ```
 
 bash (macOS / Linux):
@@ -45,15 +44,14 @@ bash (macOS / Linux):
 flutter create . --org com.dws --project-name arthiq --platforms=android
 rm -f test/widget_test.dart
 python3 tools/make_keystore.py
-ARTHIQ_SMS=0 python3 tools/setup_android.py
+python3 tools/setup_android.py
 flutter pub get
-flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --dart-define=ARTHIQ_SMS=false
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
 ```
 
 Install `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` on almost any recent phone.
 
-- **No-SMS build for sideloading.** Google Play Protect blocks side-loaded apps that ask for SMS access. Build with `ARTHIQ_SMS=0` and `--dart-define=ARTHIQ_SMS=false` for the APK you share from your own site. For a build with SMS tracking, leave both out (in PowerShell also run `Remove-Item Env:ARTHIQ_SMS`) and rebuild. **Install that one over USB**: turn on USB debugging, plug the phone in and run `flutter install` (or `adb install -r app-arm64-v8a-release.apk`). Installing through a USB cable is not blocked the way installing a downloaded file is. For Google Play, the SMS permission declaration form is also needed.
-- **SMS will not turn on?** Open Settings, Tracking and tap "SMS not turning on?". It shows three checks (this build can read SMS, the permission is in the app, the permission is allowed) and the fix for whichever fails. On Android 13 and newer, an app installed from a file is blocked from SMS until you open App info, tap the three dots at the top right, choose "Allow restricted settings", then allow SMS under Permissions.
+- **SMS reading, for a Google Play build.** It is off by default: `lib/config.dart` has `kSmsEnabled` set to false, and `tools/setup_android.py` removes `READ_SMS` from the manifest. To switch it on for a Google Play release, set `ARTHIQ_SMS=1` for the setup step (PowerShell: `$env:ARTHIQ_SMS = "1"`), build with `flutter build appbundle --release --dart-define=ARTHIQ_SMS=true`, and complete Google Play's SMS permission declaration form first. Never publish that build on your own site: Play Protect will block it. The onboarding tracking page, the Tracking row in Settings and the account "last 4 digits" field come back with the flag. If SMS then will not turn on, open Settings, Tracking and tap "SMS not turning on?" for the three checks; on Android 13 and newer a file-installed app also needs App info, three dots, "Allow restricted settings".
 - **Signing key.** `tools/make_keystore.py` creates it once. Back up `android/arthiq-release.jks` and its password. Without the same key, an update cannot install over the old app and the phone asks to uninstall first, which wipes the data. Never commit these files (they are git-ignored).
 - **Versions.** Raise `version:` in `pubspec.yaml` for every release, for example `1.0.1+11`. The first stable release is `1.0.0+10`. The part before the `+` is the version people see and the update check compares; the number after it is the build number, which Android needs to go up on every build you install over another (`+10`, then `+11`, `+12`, and so on, never down). Small fixes: `1.0.1+11`. New features: `1.1.0+12`.
 - **Moving from Aurum.** Arthiq uses the app id `com.dws.arthiq`, so it installs next to Aurum. In Aurum make an encrypted backup, then in Arthiq use Settings, Your data, Restore backup. Old `.aurum` and `.json` backups open.
@@ -109,7 +107,7 @@ If it says Drive is "not set up" or sign-in is not available: the package name, 
 - This code has not been compiled or run on a phone yet. Run `flutter analyze` and `flutter test` first and fix anything they report.
 - Live prices come from free public sources (xaus.com for gold and silver, open.er-api.com for exchange rates, Yahoo Finance for tickers). They are indicative, can lag or stop working, and need internet; manual values always work.
 - The vault uses a PIN of 6 to 10 digits. A short PIN is weaker than a long password against someone who copies the file, so use all 10 digits if the contents matter.
-- SMS reading is Android only and scans when the app opens.
+- SMS reading (off in this version) is Android only and scans when the app opens.
 - Not yet proven on a real phone or live service: the in-app update download and install, Google Drive backup, the install/update reporting and the admin page against a real Supabase project (the admin page was smoke-tested against a fake one).
 - A Drive backup is plain JSON and automatic backups depend on the app being opened; the location in the admin page comes from the phone's internet address, so it can be the carrier's city.
 - The Hindi, Telugu and Kannada texts were written by an AI and should be read by a native speaker before release. Names you type (accounts, notes, merchants) are shown as typed. The phone's own fingerprint prompt follows the phone's language, not the app's.

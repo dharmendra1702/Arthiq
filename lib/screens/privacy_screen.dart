@@ -20,7 +20,9 @@ class PrivacyScreen extends StatelessWidget {
     ],
     [
       'Text messages (SMS)',
-      'If you turn on SMS tracking, Arthiq reads bank and UPI messages on your phone to suggest transactions. Messages are read and discarded on the phone. Only the amount, merchant, date, bank and last 4 digits of the account are saved, and nothing is uploaded. Some builds of Arthiq do not include this feature.',
+      kSmsEnabled
+          ? 'If you turn on SMS tracking, Arthiq reads bank and UPI messages on your phone to suggest transactions. Messages are read and discarded on the phone. Only the amount, merchant, date, bank and last 4 digits of the account are saved, and nothing is uploaded. Some builds of Arthiq do not include this feature.'
+          : 'Arthiq does not read your text messages. You add every entry yourself.',
     ],
     [
       'Google Drive backup',
@@ -40,7 +42,9 @@ class PrivacyScreen extends StatelessWidget {
     ],
     [
       'Your choices',
-      'You can erase all data in Settings, turn off Drive backup and SMS tracking at any time, and uninstall Arthiq to remove everything from the phone. To ask us to delete your install record, send us an email.',
+      kSmsEnabled
+          ? 'You can erase all data in Settings, turn off Drive backup and SMS tracking at any time, and uninstall Arthiq to remove everything from the phone. To ask us to delete your install record, send us an email.'
+          : 'You can erase all data in Settings, turn off Drive backup at any time, and uninstall Arthiq to remove everything from the phone. To ask us to delete your install record, send us an email.',
     ],
   ];
 
