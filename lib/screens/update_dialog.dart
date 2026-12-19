@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/lock_hold.dart';
 import '../services/screen_secure.dart';
@@ -31,6 +32,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   _Step step = _Step.checking;
   String current = '';
   String message = '';
+  String detail = '';
+  bool installFailed = false;
   ReleaseInfo? release;
   (String, String)? file;
   double progress = 0;
@@ -42,7 +45,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 
   Future<void> _check() async {
-    setState(() => step = _Step.checking);
+    setState(() {
+      step = _Step.checking;
+      detail = '';
+      installFailed = false;
+    });
     try {
       current = (await PackageInfo.fromPlatform()).version;
       if (!Updater.configured) {
@@ -69,6 +76,13 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     } catch (_) {
       _fail('Could not check. Try again when online');
     }
+  }
+
+  Future<void> _openInBrowser() async {
+    final f = file;
+    if (f == null) return;
+    await LockHold.run(() =>
+        launchUrl(Uri.parse(f.$1), mode: LaunchMode.externalApplication));
   }
 
   void _fail(String m) {
@@ -102,6 +116,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           step = _Step.available;
         });
       } else {
+        installFailed = true;
+        detail = r.startsWith('error:') ? r.substring(6).trim() : '';
         _fail('Could not open the installer');
       }
     } catch (e) {
@@ -178,7 +194,21 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         body = Row(children: [
           Icon(Icons.error_outline_rounded, color: Pal.expense),
           const SizedBox(width: 12),
-          Expanded(child: Text(message)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message),
+                if (detail.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(detail,
+                      style: TextStyle(
+                          fontSize: 12, height: 1.35, color: t.muted)),
+                ],
+              ],
+            ),
+          ),
         ]);
     }
     return AlertDialog(
@@ -191,6 +221,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         child: body,
       ),
       actions: [
+        if (step == _Step.error && installFailed && file != null)
+          TextButton(onPressed: _openInBrowser, child: Text('Download in browser')),
         if (step == _Step.error)
           TextButton(onPressed: _check, child: Text('Try again')),
         if (step != _Step.downloading)

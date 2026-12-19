@@ -204,18 +204,24 @@ drop policy if exists "arthiq admins upload releases" on storage.objects;
 create policy "arthiq admins upload releases" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'releases'
-              and exists (select 1 from public.admins a where a.email = (auth.jwt() ->> 'email')));
+              and exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email')));
+
+drop policy if exists "arthiq admins read releases" on storage.objects;
+create policy "arthiq admins read releases" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'releases'
+         and exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email')));
 
 drop policy if exists "arthiq admins replace releases" on storage.objects;
 create policy "arthiq admins replace releases" on storage.objects
   for update to authenticated
   using (bucket_id = 'releases'
-         and exists (select 1 from public.admins a where a.email = (auth.jwt() ->> 'email')))
+         and exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email')))
   with check (bucket_id = 'releases'
-              and exists (select 1 from public.admins a where a.email = (auth.jwt() ->> 'email')));
+              and exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email')));
 
 drop policy if exists "arthiq admins delete releases" on storage.objects;
 create policy "arthiq admins delete releases" on storage.objects
   for delete to authenticated
   using (bucket_id = 'releases'
-         and exists (select 1 from public.admins a where a.email = (auth.jwt() ->> 'email')));
+         and exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email')));
