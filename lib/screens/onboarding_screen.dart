@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Text;
@@ -14,8 +15,8 @@ import '../widgets/segmented.dart';
 import '../widgets/tx.dart';
 import 'tracking_screen.dart';
 
-/// First launch: a welcome, a two-tap demo, name, look, tracking, then a
-/// short "all set" screen. Every page can be swiped, and Skip jumps to the end
+/// First launch: a welcome, a two-tap demo, name, look, the private vault,
+/// tracking, then a short "all set" screen. Every page can be swiped, and Skip jumps to the end
 /// with the defaults.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -25,8 +26,8 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _last = 5; // the "all set" page
-  static const _steps = 5; // pages shown in the progress dots
+  static const _last = 6; // the "all set" page
+  static const _steps = 6; // pages shown in the progress dots
 
   final _page = PageController();
   final _name = TextEditingController();
@@ -92,8 +93,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   String get _cta => switch (_i) {
         0 => 'Get started',
-        4 => 'Start using Arthiq',
-        5 => 'Open Arthiq',
+        5 => 'Start using Arthiq',
+        6 => 'Open Arthiq',
         _ => 'Next',
       };
 
@@ -123,6 +124,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const _TryPage(),
                     _NamePage(name: _name, age: _age),
                     const _LookPage(),
+                    const _VaultPage(),
                     _TrackPage(
                         pick: _pick,
                         onPick: (v) => setState(() => _pick = v)),
@@ -185,7 +187,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
             const Spacer(),
-            if (_i < 4)
+            if (_i < 5)
               TextButton(
                 onPressed: _skip,
                 child: Text('Skip', style: TextStyle(color: t.muted)),
@@ -948,6 +950,260 @@ class _LookPage extends StatelessWidget {
 }
 
 // ------------------------------------------------------------------- tracking
+
+// ------------------------------------------------------------ private vault
+
+class _VaultPage extends StatefulWidget {
+  const _VaultPage();
+
+  @override
+  State<_VaultPage> createState() => _VaultPageState();
+}
+
+class _VaultPageState extends State<_VaultPage> {
+  static const _need = 5;
+  int _taps = 0;
+  bool _open = false;
+  Timer? _reset;
+
+  void _tap() {
+    if (_open) return;
+    _reset?.cancel();
+    setState(() => _taps++);
+    if (_taps >= _need) {
+      HapticFeedback.mediumImpact();
+      setState(() => _open = true);
+    } else {
+      HapticFeedback.selectionClick();
+    }
+    _reset = Timer(const Duration(milliseconds: 2600), _clear);
+  }
+
+  void _clear() {
+    if (!mounted) return;
+    setState(() {
+      _taps = 0;
+      _open = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    return _PageShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Head('Keep some money private',
+              'A hidden vault inside Arthiq, with its own PIN. What you put in it never shows anywhere else in the app.'),
+          const SizedBox(height: 22),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                  width: _open ? 2 : 1, color: _open ? t.gold : t.line),
+            ),
+            child: Column(
+              children: [
+                PressScale(
+                  onTap: _tap,
+                  child: SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                            decoration: BoxDecoration(
+                                shape: BoxShape.circle, color: t.surface2)),
+                        Image.asset('assets/brand/mark.png',
+                            height: 44, width: 60, fit: BoxFit.contain),
+                        Positioned(
+                          right: 2,
+                          bottom: 2,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: t.surface,
+                              border: Border.all(color: t.line),
+                            ),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Icon(
+                                _open
+                                    ? Icons.lock_open_rounded
+                                    : Icons.lock_rounded,
+                                key: ValueKey(_open),
+                                size: 16,
+                                color: _open ? t.gold : t.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var k = 0; k < _need; k++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: k < _taps ? t.gold : Colors.transparent,
+                          border: Border.all(
+                              width: 1.5, color: k < _taps ? t.gold : t.line),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Text(
+                    _open
+                        ? 'The vault opens. Your PIN comes next.'
+                        : 'Try it: tap the logo five times.',
+                    key: ValueKey(_open),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 15.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text('This is only a demo. Nothing opens here.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: t.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 26),
+          const _VaultStep(1, 'Open it',
+              'On Home, tap the Arthiq logo five times, one after another. There is no vault button anywhere.'),
+          const _VaultStep(2, 'Set your PIN',
+              'The first time, choose a PIN of 6 to 10 digits. You can add fingerprint unlock inside the vault.'),
+          const _VaultStep(3, 'Add private money',
+              'Create private accounts and entries in the vault. They stay out of your totals, charts, search, widget and exports.'),
+          const _VaultStep(4, 'It locks itself',
+              'The vault locks as soon as you leave it or close the app.',
+              last: true),
+          const SizedBox(height: 22),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              color: t.surface2,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(Icons.info_outline_rounded,
+                      size: 18, color: t.muted),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Keep your PIN somewhere safe, because it cannot be recovered. Google Drive and encrypted file backups include the vault, and restoring it asks for the same PIN.',
+                    style:
+                        TextStyle(fontSize: 13.5, height: 1.5, color: t.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VaultStep extends StatelessWidget {
+  const _VaultStep(this.n, this.title, this.body, {this.last = false});
+  final int n;
+  final String title;
+  final String body;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 30,
+            child: Column(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(width: 1.5, color: t.gold),
+                  ),
+                  child: Text('$n',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: t.gold)),
+                ),
+                if (!last)
+                  Expanded(
+                    child: Container(
+                        width: 1.5,
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        color: t.line),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : 18, top: 3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Text(body,
+                      style:
+                          TextStyle(fontSize: 14, height: 1.45, color: t.muted)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _TrackPage extends StatelessWidget {
   const _TrackPage({required this.pick, required this.onPick});

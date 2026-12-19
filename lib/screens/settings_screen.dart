@@ -25,6 +25,7 @@ import 'privacy_screen.dart';
 import 'tracking_screen.dart';
 import '../widgets/segmented.dart';
 import '../widgets/tx.dart';
+import '../widgets/vault_restore.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -242,10 +243,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Restore',
     );
     if (!ok) return;
+    Uint8List? vault;
     await _run(() async {
-      await BackupService.restore(s, bytes, pass);
+      vault = await BackupService.restore(s, bytes, pass);
       if (mounted) toast(context, 'Backup restored');
     });
+    if (vault != null && mounted) await offerVaultRestore(context, vault!);
   }
 
   Future<void> _editName(AppState s) => showAuSheet<void>(

@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tx.dart';
+import '../widgets/vault_restore.dart';
 
 /// Back up to your own Google Drive and restore from it, by hand or on a
 /// daily, weekly or monthly schedule.
@@ -94,13 +95,14 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
     try {
       final (file, bytes) =
           await LockHold.run(() => DriveBackup().fetchLatest());
-      await BackupService.restore(s, bytes, null);
+      final vault = await BackupService.restore(s, bytes, null);
       if (mounted) {
         final when = file.modified == null
             ? ''
             : ' (${DateFormat('d MMM y', L10n.code).format(file.modified!.toLocal())})';
         toast(context, '${tr('Backup restored')}$when');
       }
+      if (vault != null && mounted) await offerVaultRestore(context, vault);
     } on DriveException catch (e) {
       if (mounted) toast(context, e.message);
     } on BackupException catch (e) {
@@ -149,7 +151,7 @@ class _DriveBackupScreenState extends State<DriveBackupScreen> {
                 ]),
                 const SizedBox(height: 10),
                 Text(
-                    'Your backup is saved in a hidden folder of your Google Drive, only Arthiq can open it. It is not sent to us. The private vault is not included.',
+                    'Your backup is saved in a hidden folder of your Google Drive, only Arthiq can open it. It is not sent to us. Your private vault is included, still encrypted, and needs your vault PIN to restore.',
                     style: TextStyle(color: t.muted, height: 1.45)),
                 const SizedBox(height: 14),
                 Text(lastText,

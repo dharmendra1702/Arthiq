@@ -7,12 +7,12 @@ Make your money meaningful. A private, offline-first money tracker for Android, 
 - **Money:** accounts, expense / income / transfer, categories, budgets, goals, planned payments, loans, multi-currency, reports and search.
 - **Reason history:** pick a category and Arthiq suggests what you entered there before ("gobi, 50"). Tap one to fill the note (only the reason is suggested, not the amount).
 - **Assets and live prices:** gold, silver, shares, deposits, property, vehicles and more, with gain or loss, a mix chart and net worth. Gold and silver (per gram) refresh by themselves from the internet about once a minute while the Assets screen is open, and assets with a symbol (`GOLD`, `SILVER`, or a ticker such as `RELIANCE.NS`) follow the live price. Prices are international market prices, not shop rates. Exchange rates for other currencies can be fetched with one tap.
-- **Private vault:** separate private accounts and transactions in their own encrypted file. There is no button for it: tap the logo on Home five times. The vault PIN, fingerprint unlock and every vault setting live inside the vault. Vault entries never appear in totals, charts, search, exports, backups or the widget. If the PIN is forgotten the vault cannot be opened.
+- **Private vault:** separate private accounts and transactions in their own encrypted file. There is no button for it: tap the logo on Home five times. The vault PIN, fingerprint unlock and every vault setting live inside the vault. Vault entries never appear in totals, charts, search, CSV or JSON exports, or the widget. Google Drive backups and encrypted backup files carry the vault as its own encrypted file, and restoring it asks for the vault PIN. If the PIN is forgotten the vault cannot be opened. The welcome pages explain how to open and set it up, and nothing in the app mentions it afterwards.
 - **SMS tracking (optional):** Settings, Tracking. Choose "SMS + manual" or "Manual only".
 - **Five themes**, each in light and dark, following the phone by default: Emerald, Sapphire, Rosewood, Graphite, Saffron.
 - **No swipe to delete.** Delete from inside an item, with a confirmation you can switch off.
 - **Exchange rates:** More, Exchange rates is a converter you can open any time (22 currencies, live rates), plus the rates Arthiq uses for accounts in other currencies.
-- **Google Drive backup (like WhatsApp):** Settings, Google Drive backup. Back up now, or automatic daily, weekly or monthly (Wi-Fi only by default). Backups go to a hidden app folder in your own Drive; the newest three are kept. The private vault is never included.
+- **Google Drive backup (like WhatsApp):** Settings, Google Drive backup. Back up now, or automatic daily, weekly or monthly (Wi-Fi only by default). Backups go to a hidden app folder in your own Drive; the newest three are kept. The private vault travels inside it as the same encrypted file (it still needs the vault PIN).
 - **Check for updates:** downloads the new version inside the app and opens Android's installer.
 - **Privacy policy** is shown inside the app.
 - App lock (fingerprint, face or phone PIN, lock right away or after a delay), encrypted backup, CSV / JSON export, CSV import (also reads Ivy Wallet exports), home-screen widget.
@@ -53,8 +53,9 @@ flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build
 Install `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` on almost any recent phone.
 
 - **No-SMS build for sideloading.** Google Play Protect blocks side-loaded apps that ask for SMS access. Build with `ARTHIQ_SMS=0` and `--dart-define=ARTHIQ_SMS=false` for the APK you share from your own site. For a build with SMS tracking, leave both out (in PowerShell also run `Remove-Item Env:ARTHIQ_SMS`) and rebuild. **Install that one over USB**: turn on USB debugging, plug the phone in and run `flutter install` (or `adb install -r app-arm64-v8a-release.apk`). Installing through a USB cable is not blocked the way installing a downloaded file is. For Google Play, the SMS permission declaration form is also needed.
+- **SMS will not turn on?** Open Settings, Tracking and tap "SMS not turning on?". It shows three checks (this build can read SMS, the permission is in the app, the permission is allowed) and the fix for whichever fails. On Android 13 and newer, an app installed from a file is blocked from SMS until you open App info, tap the three dots at the top right, choose "Allow restricted settings", then allow SMS under Permissions.
 - **Signing key.** `tools/make_keystore.py` creates it once. Back up `android/arthiq-release.jks` and its password. Without the same key, an update cannot install over the old app and the phone asks to uninstall first, which wipes the data. Never commit these files (they are git-ignored).
-- **Versions.** Raise `version:` in `pubspec.yaml` for every release, for example `1.0.1+2`.
+- **Versions.** Raise `version:` in `pubspec.yaml` for every release, for example `1.0.1+11`. The first stable release is `1.0.0+10`. The part before the `+` is the version people see and the update check compares; the number after it is the build number, which Android needs to go up on every build you install over another (`+10`, then `+11`, `+12`, and so on, never down). Small fixes: `1.0.1+11`. New features: `1.1.0+12`.
 - **Moving from Aurum.** Arthiq uses the app id `com.dws.arthiq`, so it installs next to Aurum. In Aurum make an encrypted backup, then in Arthiq use Settings, Your data, Restore backup. Old `.aurum` and `.json` backups open.
 
 ## Admin console (installs, updates and publishing a new version)
@@ -75,7 +76,7 @@ Install `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` on almost any 
 
 **Publishing an update (every release):**
 
-1. Raise `version:` in `pubspec.yaml` (for example `1.0.1+2`) and build as usual, signed with **the same key as the installed app**.
+1. Raise `version:` in `pubspec.yaml` (for example `1.0.1+11`) and build as usual, signed with **the same key as the installed app**.
 2. In the admin page, *Publish update*: type the version (`1.0.1`, the part before the `+`), the notes, choose `app-arm64-v8a-release.apk` (and optionally `app-armeabi-v7a-release.apk` for very old phones), and press **Upload and publish**. The page checks the file's SHA-256 in your browser, uploads it to the `releases` storage bucket and publishes it. Supabase's free plan allows files up to 50 MB; an APK is about 22 MB.
 3. In Arthiq, **Check for updates** now shows the notes and an **Update** button. The app downloads the file, checks it matches the published checksum, and opens Android's installer. The first time, Android asks to allow installs from Arthiq, and the person taps **Install** once. Android does not allow completely silent updates for apps installed outside Google Play.
 
@@ -83,7 +84,7 @@ An update only installs over the old app if both are signed with the same key. I
 
 ## Google Drive backup
 
-Settings, **Google Drive backup**: *Back up now*, or choose daily, weekly or monthly. Automatic backups run when the app is opened (or comes back to the front) and a backup is due; they are not true background jobs. Files go to a hidden app folder in the person's own Drive (not their normal Drive files), and the newest three are kept. They are plain JSON, so anyone with access to that Google account's app data could read them; the private vault is never included. Restore replaces what is on the phone, after a confirmation and the app lock.
+Settings, **Google Drive backup**: *Back up now*, or choose daily, weekly or monthly. Automatic backups run when the app is opened (or comes back to the front) and a backup is due; they are not true background jobs. Files go to a hidden app folder in the person's own Drive (not their normal Drive files), and the newest three are kept. They are plain JSON, so anyone with access to that Google account's app data could read your accounts and entries; the private vault inside is still the encrypted file, protected only by your vault PIN (a 6-digit PIN could be guessed offline, so use up to 10 digits). Restore asks for the vault PIN when the backup holds a vault, and the fingerprint unlock must be turned on again afterwards. Restore replaces what is on the phone, after a confirmation and the app lock.
 
 It needs a one-time Google Cloud setup, with **your signing key's SHA-1**:
 

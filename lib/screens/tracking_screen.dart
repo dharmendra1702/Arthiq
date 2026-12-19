@@ -159,30 +159,74 @@ class _TrackingScreenState extends State<TrackingScreen>
             : (n == 1 ? 'Found 1 transaction to review' : 'Found $n transactions to review'));
   }
 
-  Future<void> _denied() async {
-    if (!permanent) {
-      toast(context, 'Permission denied. SMS tracking stays off.');
-      return;
+  Future<void> _denied() => _troubleshoot();
+
+  /// Shows what is wrong with SMS access on this install, and the exact fix.
+  Future<void> _troubleshoot() async {
+    final d = await SmsReader.diagnose();
+    if (!mounted) return;
+    final declared = d?.declared ?? true;
+    final granted = d?.granted ?? perm;
+    final sdk = d?.sdk ?? 0;
+    final String fix;
+    if (!kSmsEnabled || !declared) {
+      fix = kSmsEnabled
+          ? 'This install has no SMS permission. Build Arthiq again without the no-SMS setting, then install it over this one.'
+          : 'This build has no SMS access. Install the SMS build to use it.';
+    } else if (granted) {
+      fix = 'Everything is in place. Go back and tap Scan now.';
+    } else if (sdk >= 33) {
+      fix =
+          'Android 13 and newer blocks SMS for apps installed from a file. Open app settings, tap the three dots at the top right, choose Allow restricted settings, then open Permissions and allow SMS.';
+    } else {
+      fix = 'Open app settings, choose Permissions and allow SMS.';
     }
+    Widget check(bool ok, String label) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(ok ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                  size: 20, color: ok ? context.t.gold : Pal.warn),
+              const SizedBox(width: 10),
+              Expanded(child: Text(label)),
+            ],
+          ),
+        );
     await showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
-        title: const Text('Permission needed'),
-        content: const Text(
-            'SMS access was turned off for Arthiq. Open app settings, choose Permissions, and allow SMS.'),
+        title: const Text('SMS tracking checks'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              check(kSmsEnabled, 'This build can read SMS'),
+              check(declared, 'SMS permission is in the app'),
+              check(granted, 'SMS permission is allowed'),
+              const SizedBox(height: 6),
+              Text(fix, style: TextStyle(color: context.t.muted, height: 1.45)),
+            ],
+          ),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dctx);
-              SmsReader.openSettings();
-            },
-            child: Text('Open settings', style: TextStyle(color: dctx.t.gold)),
-          ),
+              onPressed: () => Navigator.pop(dctx),
+              child: const Text('Close')),
+          if (kSmsEnabled && declared && !granted)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dctx);
+                SmsReader.openSettings();
+              },
+              child: Text('Open app settings',
+                  style: TextStyle(color: dctx.t.gold)),
+            ),
         ],
       ),
     );
+    await _refreshPerm();
   }
 
   Future<void> _scanNow(AppState s) async {
@@ -271,6 +315,15 @@ class _TrackingScreenState extends State<TrackingScreen>
                     : 'This build cannot read messages. Install the SMS build of Arthiq to turn this on.',
                 onTap: s.smsOn ? null : _enableSms,
               ),
+              if (kSmsEnabled && !perm)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: _troubleshoot,
+                    child: Text('SMS not turning on?',
+                        style: TextStyle(color: t.gold)),
+                  ),
+                ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeOutCubic,
@@ -300,17 +353,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                                                 color: t.text, height: 1.35)),
                                       ),
                                       TextButton(
-                                        onPressed: () async {
-                                          if (permanent) {
-                                            await SmsReader.openSettings();
-                                          } else {
-                                            await SmsReader
-                                                .requestPermission();
-                                            await _refreshPerm();
-                                          }
-                                        },
-                                        child: Text(
-                                            permanent ? 'Settings' : 'Allow',
+                                        onPressed: _troubleshoot,
+                                        child: Text('Settings',
                                             style: TextStyle(color: t.gold)),
                                       ),
                                     ],
