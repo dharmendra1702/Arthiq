@@ -1,8 +1,7 @@
 name: arthiq
 description: Arthiq - a premium, private, offline-first money tracker.
 publish_to: 'none'
-version: 1.0.0+10
-
+version: 1.0.3+13
 environment:
   sdk: ^3.6.0
 
