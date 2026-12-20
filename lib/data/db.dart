@@ -14,6 +14,7 @@ class AppDb {
     'loans',
     'loan_records',
     'assets',
+    'goal_log',
   ];
 
   /// Tables added in version 2 (SMS tracking).
@@ -41,6 +42,11 @@ class AppDb {
     'CREATE TABLE assets(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, invested REAL NOT NULL, value REAL NOT NULL, quantity REAL NOT NULL DEFAULT 0, symbol TEXT, color INTEGER NOT NULL, date INTEGER NOT NULL, updated INTEGER NOT NULL, note TEXT)',
   ];
 
+  /// Table added in version 6 (history of what went into each goal jar).
+  static const _goalLogTables = [
+    'CREATE TABLE goal_log(id INTEGER PRIMARY KEY AUTOINCREMENT, goal_id INTEGER NOT NULL, amount REAL NOT NULL, date INTEGER NOT NULL, note TEXT)',
+  ];
+
   static const _schema = [
     'CREATE TABLE accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, initial REAL NOT NULL, color INTEGER NOT NULL, hint TEXT, currency TEXT, in_balance INTEGER NOT NULL DEFAULT 1)',
     'CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, color INTEGER NOT NULL, income INTEGER NOT NULL)',
@@ -52,6 +58,7 @@ class AppDb {
     ..._smsTables,
     ..._loanTables,
     ..._assetTables,
+    ..._goalLogTables,
   ];
 
   Database? _d;
@@ -62,7 +69,7 @@ class AppDb {
     final path = p.join(await getDatabasesPath(), 'arthiq.db');
     return openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, v) async {
         for (final sql in _schema) {
           await db.execute(sql);
@@ -89,6 +96,11 @@ class AppDb {
         }
         if (from < 5) {
           for (final sql in _assetTables) {
+            await db.execute(sql);
+          }
+        }
+        if (from < 6) {
+          for (final sql in _goalLogTables) {
             await db.execute(sql);
           }
         }

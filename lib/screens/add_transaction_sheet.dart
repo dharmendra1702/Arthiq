@@ -17,6 +17,7 @@ Future<void> showAddTransaction(
   TxItem? edit,
   TxItem? prefill,
   PendingTx? pending,
+  TxType? startType,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -26,17 +27,22 @@ Future<void> showAddTransaction(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
       child: SizedBox(
         height: MediaQuery.sizeOf(ctx).height * 0.94,
-        child: _AddSheet(edit: edit, prefill: prefill, pending: pending),
+        child: _AddSheet(
+            edit: edit,
+            prefill: prefill,
+            pending: pending,
+            startType: startType),
       ),
     ),
   );
 }
 
 class _AddSheet extends StatefulWidget {
-  const _AddSheet({this.edit, this.prefill, this.pending});
+  const _AddSheet({this.edit, this.prefill, this.pending, this.startType});
   final TxItem? edit;
   final TxItem? prefill;
   final PendingTx? pending;
+  final TxType? startType;
 
   @override
   State<_AddSheet> createState() => _AddSheetState();
@@ -81,6 +87,7 @@ class _AddSheetState extends State<_AddSheet> {
       note.text = e.note;
     } else {
       accountId = s.accounts.isNotEmpty ? s.accounts.first.id : null;
+      if (widget.startType != null) type = widget.startType!;
     }
     _startedAtDetails = e != null;
     step = e != null ? _stepDetails : _stepAmount;

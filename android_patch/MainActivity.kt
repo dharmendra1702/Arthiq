@@ -36,6 +36,26 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private val channelName = "arthiq/sms"
 
+    /** Which Quick add button opened the app ("expense", "income", "transfer"). */
+    private var quickKind: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        grabQuick(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        grabQuick(intent)
+    }
+
+    private fun grabQuick(i: Intent?) {
+        val q = i?.getStringExtra("arthiq_quick") ?: return
+        quickKind = q
+        i.removeExtra("arthiq_quick")
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -49,6 +69,59 @@ class MainActivity : FlutterFragmentActivity() {
                         call.argument<String>("sub") ?: "",
                         (call.argument<Number>("accent") ?: 0xFFD4AF37).toInt()
                     )
+                    result.success(null)
+                } else if (call.method == "quick") {
+                    ArthiqQuickWidget.save(
+                        applicationContext,
+                        call.argument<String>("title") ?: "Add to Arthiq",
+                        call.argument<String>("expense") ?: "Expense",
+                        call.argument<String>("income") ?: "Income",
+                        call.argument<String>("transfer") ?: "Transfer",
+                        (call.argument<Number>("bg") ?: 0xFF15181B).toInt(),
+                        (call.argument<Number>("fg") ?: 0xFFEDE8DA).toInt(),
+                        (call.argument<Number>("muted") ?: 0xFF9A958A).toInt(),
+                        (call.argument<Number>("accent") ?: 0xFFD4AF37).toInt(),
+                        (call.argument<Number>("expenseColor") ?: 0xFFD64550).toInt(),
+                        (call.argument<Number>("incomeColor") ?: 0xFF1E9E6A).toInt()
+                    )
+                    result.success(null)
+                } else if (call.method == "budgets") {
+                    ArthiqBudgetWidget.save(
+                        applicationContext,
+                        call.argument<String>("title") ?: "Budgets",
+                        call.argument<String>("month") ?: "",
+                        call.argument<String>("empty") ?: "",
+                        call.argument<String>("rows") ?: "[]",
+                        (call.argument<Number>("bg") ?: 0xFF15181B).toInt(),
+                        (call.argument<Number>("fg") ?: 0xFFEDE8DA).toInt(),
+                        (call.argument<Number>("muted") ?: 0xFF9A958A).toInt(),
+                        (call.argument<Number>("track") ?: 0xFF2A2F33).toInt()
+                    )
+                    result.success(null)
+                } else if (call.method == "takeQuick") {
+                    val q = quickKind
+                    quickKind = null
+                    result.success(q)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // Daily background check for a newer Arthiq, with a notification.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arthiq/updates")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "schedule") {
+                    UpdateCheck.schedule(
+                        applicationContext,
+                        call.argument<String>("url") ?: "",
+                        call.argument<String>("key") ?: "",
+                        call.argument<String>("title") ?: "Arthiq {} is ready",
+                        call.argument<String>("body") ?: "",
+                        call.argument<String>("channel") ?: "App updates"
+                    )
+                    result.success(null)
+                } else if (call.method == "cancel") {
+                    UpdateCheck.cancel(applicationContext)
                     result.success(null)
                 } else {
                     result.notImplemented()

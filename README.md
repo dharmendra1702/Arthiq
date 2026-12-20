@@ -16,6 +16,9 @@ Make your money meaningful. A private, offline-first money tracker for Android, 
 - **Check for updates:** downloads the new version inside the app and opens Android's installer.
 - **Privacy policy** is shown inside the app.
 - App lock (fingerprint, face or phone PIN, lock right away or after a delay), encrypted backup, CSV / JSON export, CSV import (also reads Ivy Wallet exports), home-screen widget.
+- **Goal jars:** every goal is a glass jar. One marble is one fortieth of the target, so a full jar means the goal is reached. Adding savings drops marbles in; withdrawing pops them out. Each jar keeps a history, and the closest goal also shows on Home.
+- **Updates:** when Arthiq opens it checks for a newer version and offers it once ("Later" skips that version). A daily background check also posts a notification if the phone was offline or the app closed when the version was published. Android asks once to allow notifications.
+- **Widgets:** the balance widget, Quick add (Expense, Income, Transfer buttons that open the Add screen on that type) and Budget progress. Quick add shows no numbers. Budget progress shows names and percentages; amounts appear only if you switch on "Amounts on home-screen widget" in Settings. The private vault never appears on a widget. Add them from your phone's widget picker after `python tools/setup_android.py` and a rebuild.
 - **Languages:** English, हिन्दी, తెలుగు and ಕನ್ನಡ. Every screen switches, including dates and system dialogs. Translations are in `tools/i18n/part*.py`; run `python3 tools/i18n/build.py` after editing them.
 
 ## Build on your computer
