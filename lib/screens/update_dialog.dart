@@ -178,6 +178,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                         style: TextStyle(color: t.muted, height: 1.4))),
               ),
             ],
+            const SizedBox(height: 12),
+            Text(
+                'Installed this already and still see it? That file was built with an older version number.',
+                style: TextStyle(color: t.muted, fontSize: 12, height: 1.35)),
             if (message.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(message, style: TextStyle(color: t.gold, height: 1.4)),
