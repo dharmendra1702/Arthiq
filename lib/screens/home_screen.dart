@@ -9,9 +9,11 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/goal_jar.dart';
 import '../widgets/tx_tile.dart';
 import 'accounts_screen.dart';
 import 'budgets_screen.dart';
+import 'goal_jar_screen.dart';
 import 'pending_screen.dart';
 import 'more_screen.dart';
 import 'vault_screen.dart';
@@ -151,6 +153,15 @@ class HomeScreen extends StatelessWidget {
           _PaceCard(state: s, month: now)
               .animate()
               .fadeIn(duration: 500.ms, delay: 200.ms),
+          if (s.goals.isNotEmpty) ...[
+            SectionHeader('Closest goal',
+                action: 'All goals',
+                onAction: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const BudgetsScreen(initialTab: 1)))),
+            _GoalJarCard(goal: _closestGoal(s.goals))
+                .animate()
+                .fadeIn(duration: 500.ms, delay: 240.ms),
+          ],
           SectionHeader('Recent activity',
               action: s.txs.isEmpty ? null : 'See all', onAction: onSeeAll),
           if (recent.isEmpty)
@@ -559,6 +570,89 @@ class _SecretMarkState extends State<_SecretMark> {
       behavior: HitTestBehavior.opaque,
       onTap: _tap,
       child: Image.asset('assets/brand/mark.png', height: 40, width: 56, fit: BoxFit.contain),
+    );
+  }
+}
+
+
+/// The goal nearest to done; if every goal is reached, the first one.
+Goal _closestGoal(List<Goal> goals) {
+  Goal? best;
+  for (final g in goals) {
+    if (g.saved >= g.target) continue;
+    if (best == null || g.progress > best.progress) best = g;
+  }
+  return best ?? goals.first;
+}
+
+/// A small live jar for one goal on Home. Tap it for the big jar.
+class _GoalJarCard extends StatelessWidget {
+  const _GoalJarCard({required this.goal});
+  final Goal goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final t = context.t;
+    final g = goal;
+    final count = marbleCountFor(g.saved, g.target);
+    final left = (g.target - g.saved).clamp(0.0, double.infinity).toDouble();
+    final done = g.saved >= g.target;
+    return AuCard(
+      padding: const EdgeInsets.all(16),
+      onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => GoalJarScreen(goalId: g.id!))),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 96,
+            child: GoalJar(
+              count: count,
+              color: g.colorValue,
+              dropZone: 0.2,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(g.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.display(20)),
+                const SizedBox(height: 4),
+                Text(
+                  '${s.money(g.saved)} / ${s.money(g.target)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: t.muted, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: g.progress,
+                    minHeight: 6,
+                    backgroundColor: t.surface2,
+                    valueColor: AlwaysStoppedAnimation(g.colorValue),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  done
+                      ? tr('Goal reached')
+                      : trf('{} to go', [s.money(left)]),
+                  style: TextStyle(
+                      color: done ? Pal.income : t.muted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

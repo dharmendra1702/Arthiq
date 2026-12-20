@@ -11,6 +11,11 @@ import 'assets_screen.dart';
 import 'home_screen.dart';
 import 'insights_screen.dart';
 import 'transactions_screen.dart';
+import 'update_dialog.dart';
+import '../services/update_check.dart';
+import '../services/update_notify.dart';
+import '../services/widget_sync.dart';
+import '../models/models.dart';
 import '../widgets/tx.dart';
 
 class Shell extends StatefulWidget {
@@ -20,12 +25,59 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int index = 0;
   final PageController _pager = PageController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _takeQuick();
+      _offerUpdate();
+    });
+  }
+
+  /// Back from the home screen: a Quick add button may have been tapped.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      Future<void>.delayed(const Duration(milliseconds: 350), _takeQuick);
+    }
+  }
+
+  /// The Quick add widget opens the app with the kind of entry to add.
+  Future<void> _takeQuick() async {
+    final q = await WidgetSync.takeQuick();
+    if (q == null || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final type = switch (q) {
+      'income' => TxType.income,
+      'transfer' => TxType.transfer,
+      _ => TxType.expense,
+    };
+    await showAddTransaction(context, startType: type);
+  }
+
+  /// A short while after opening, once the lock is past, see if a newer
+  /// Arthiq has been published and offer it.
+  Future<void> _offerUpdate() async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    final found = await UpdatePrompt.find();
+    // Do not cover an open sheet or screen.
+    if (found != null && mounted && ModalRoute.of(context)?.isCurrent == true) {
+      await showUpdateDialog(context, known: found);
+    }
+    // Then the daily check for when the app is closed. This is where Android
+    // asks, once, to allow notifications.
+    await UpdateNotify.start();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pager.dispose();
     super.dispose();
   }

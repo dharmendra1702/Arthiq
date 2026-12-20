@@ -11,18 +11,21 @@ import '../widgets/tx.dart';
 /// "Check for updates": looks for a newer Arthiq, downloads it inside the app
 /// and opens Android's installer. Android always asks for one tap on Install,
 /// and the first time it asks you to allow installs from Arthiq.
-Future<void> showUpdateDialog(BuildContext context) {
+Future<void> showUpdateDialog(BuildContext context, {PendingUpdate? known}) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const _UpdateDialog(),
+    builder: (_) => _UpdateDialog(known: known),
   );
 }
 
 enum _Step { checking, upToDate, available, downloading, error }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog();
+  const _UpdateDialog({this.known});
+
+  /// Set when the app found this update by itself on opening.
+  final PendingUpdate? known;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -41,6 +44,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   void initState() {
     super.initState();
+    final k = widget.known;
+    if (k != null) {
+      release = k.release;
+      file = k.file;
+      current = k.current;
+      step = _Step.available;
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
 
@@ -156,7 +167,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             Text('Arthiq ${r?.version ?? ''} is out. You have $current.',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             if ((r?.notes ?? '').isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Text("What's new",
+                  style: TextStyle(
+                      color: t.muted, fontWeight: FontWeight.w600, fontSize: 12.5)),
+              const SizedBox(height: 4),
               Flexible(
                 child: SingleChildScrollView(
                     child: Text(r!.notes,
@@ -227,7 +242,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           TextButton(onPressed: _check, child: Text('Try again')),
         if (step != _Step.downloading)
           TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                // "Later" on a pop-up the app opened by itself: not again for this version.
+                final k = widget.known;
+                if (k != null && step == _Step.available) {
+                  UpdatePrompt.skip(k.release.version);
+                }
+                Navigator.of(context).pop();
+              },
               child: Text(step == _Step.available ? 'Later' : 'Close')),
         if (step == _Step.available)
           TextButton(onPressed: _install, child: Text('Update')),

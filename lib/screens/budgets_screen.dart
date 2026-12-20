@@ -7,6 +7,8 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/goal_jar.dart';
+import 'goal_jar_screen.dart';
 import 'planned_sheet.dart';
 import '../widgets/tx.dart';
 
@@ -314,22 +316,40 @@ class _GoalsTab extends StatelessWidget {
         ),
       ]);
     }
+    final goals = s.goals;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
       children: [
-        for (var i = 0; i < s.goals.length; i++)
+        for (var i = 0; i < goals.length; i += 2)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _GoalTile(goal: s.goals[i])
-                .animate()
-                .fadeIn(delay: (i * 60).ms, duration: 400.ms)
-                .slideY(begin: 0.06),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _GoalTile(goal: goals[i])
+                      .animate()
+                      .fadeIn(delay: (i * 60).ms, duration: 400.ms)
+                      .slideY(begin: 0.06),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: i + 1 < goals.length
+                      ? _GoalTile(goal: goals[i + 1])
+                          .animate()
+                          .fadeIn(delay: ((i + 1) * 60).ms, duration: 400.ms)
+                          .slideY(begin: 0.06)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
       ],
     );
   }
 }
 
+/// A goal as a small jar: tap for the big one, or the plus to add straight in.
 class _GoalTile extends StatelessWidget {
   const _GoalTile({required this.goal});
   final Goal goal;
@@ -339,89 +359,64 @@ class _GoalTile extends StatelessWidget {
     final s = context.watch<AppState>();
     final t = context.t;
     final g = goal;
+    final done = g.saved >= g.target;
     return AuCard(
-      onTap: () => showGoalSheet(context, edit: g),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => GoalJarScreen(goalId: g.id!))),
+      child: Column(
         children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: g.progress),
-                  duration: const Duration(milliseconds: 1000),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, v, __) => SizedBox(
-                    width: 64,
-                    height: 64,
-                    child: CircularProgressIndicator(
-                      value: v,
-                      strokeWidth: 6,
-                      strokeCap: StrokeCap.round,
-                      backgroundColor: t.surface2,
-                      valueColor: AlwaysStoppedAnimation(g.colorValue),
-                    ),
-                  ),
+          GoalJar(
+            count: marbleCountFor(g.saved, g.target),
+            color: g.colorValue,
+            dropZone: 0.22,
+          ),
+          const SizedBox(height: 10),
+          Text(g.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const SizedBox(height: 2),
+          Text(
+            '${s.money(g.saved, compact: true)} / ${s.money(g.target, compact: true)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: t.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: (done ? Pal.income : g.colorValue)
+                      .withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                Text(Fmt.percent(g.progress),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 13)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(g.name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 16)),
-                const SizedBox(height: 4),
-                Text('${s.money(g.saved)} of ${s.money(g.target)}',
-                    style: TextStyle(color: t.muted, fontSize: 12.5)),
-              ],
-            ),
-          ),
-          IconButton.filledTonal(
-            style: IconButton.styleFrom(backgroundColor: t.surface2),
-            onPressed: () => _contribute(context, g),
-            icon: Icon(Icons.add_rounded, color: t.gold),
+                child: Text(done ? 'Reached' : Fmt.percent(g.progress),
+                    style: TextStyle(
+                        color: done ? Pal.income : t.text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12)),
+              ),
+              const Spacer(),
+              PressScale(
+                onTap: () => showGoalMoneySheet(context, g, add: true),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration:
+                      BoxDecoration(shape: BoxShape.circle, color: t.surface2),
+                  child: Icon(Icons.add_rounded, color: t.gold, size: 22),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _contribute(BuildContext context, Goal g) async {
-    final ctrl = TextEditingController();
-    final s = context.read<AppState>();
-    final v = await showDialog<double>(
-      context: context,
-      builder: (dctx) => AlertDialog(
-        title: Text('Add to ${g.name}'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-              hintText: tr('Amount'), prefixText: '${s.currency} '),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dctx),
-              child: const Text('Cancel')),
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(dctx, double.tryParse(ctrl.text.trim())),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-    if (v != null && v > 0) await s.contribute(g, v);
   }
 }
 

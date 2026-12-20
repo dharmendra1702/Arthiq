@@ -404,6 +404,39 @@ class Loan {
 }
 
 /// A repayment (or a top-up) on a [Loan].
+/// One deposit into (positive) or withdrawal from (negative) a goal jar.
+class GoalLog {
+  final int? id;
+  final int goalId;
+  final double amount;
+  final int date;
+  final String note;
+
+  const GoalLog({
+    this.id,
+    required this.goalId,
+    required this.amount,
+    required this.date,
+    this.note = '',
+  });
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'goal_id': goalId,
+        'amount': amount,
+        'date': date,
+        'note': note,
+      };
+
+  factory GoalLog.fromMap(Map<String, Object?> m) => GoalLog(
+        id: m['id'] as int?,
+        goalId: m['goal_id'] as int,
+        amount: (m['amount'] as num).toDouble(),
+        date: m['date'] as int,
+        note: (m['note'] as String?) ?? '',
+      );
+}
+
 class LoanRecord {
   final int? id;
   final int loanId;

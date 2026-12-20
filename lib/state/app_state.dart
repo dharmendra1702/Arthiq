@@ -39,6 +39,7 @@ class AppState extends ChangeNotifier {
   List<Recurring> recurring = [];
   List<Loan> loans = [];
   List<LoanRecord> loanRecords = [];
+  List<GoalLog> goalLogs = [];
   List<PendingTx> pending = [];
   List<Asset> assets = [];
 
@@ -49,7 +50,7 @@ class AppState extends ChangeNotifier {
   String userName = '';
   bool hideBalance = false;
   ThemeMode themeMode = ThemeMode.system;
-  AppPalette palette = AppPalette.emerald;
+  AppPalette palette = AppPalette.graphite;
   int startDay = 1; // day of month a budget period starts (1-28)
   bool hideIncome = false;
   bool onboarded = true;
@@ -90,7 +91,8 @@ class AppState extends ChangeNotifier {
     themeMode = ThemeMode
         .values[_prefs.getInt('theme') ?? ThemeMode.system.index];
     palette = AppPalette.values[
-        (_prefs.getInt('palette') ?? 0).clamp(0, AppPalette.values.length - 1)];
+        (_prefs.getInt('palette') ?? AppPalette.graphite.index)
+            .clamp(0, AppPalette.values.length - 1)];
     trackMode = _prefs.getString('trackMode') ?? 'unset';
     if (!kSmsEnabled && trackMode != 'manual') {
       trackMode = 'manual'; // this build has no SMS reading
@@ -212,6 +214,7 @@ class AppState extends ChangeNotifier {
       ..sort((a, b) => b.date.compareTo(a.date));
     loanRecords =
         (await _db.all('loan_records')).map(LoanRecord.fromMap).toList();
+    goalLogs = (await _db.all('goal_log')).map(GoalLog.fromMap).toList();
     pending = (await _db.all('pending')).map(PendingTx.fromMap).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     assets = (await _db.all('assets')).map(Asset.fromMap).toList()
@@ -242,6 +245,69 @@ class AppState extends ChangeNotifier {
           ? trf('spent this month · {} total', [Fmt.money(totalBalance, currency)])
           : tr('Tap to add a transaction'),
       accent: palette.tokens(true).gold.toARGB32(),
+    );
+    _syncExtraWidgets(show, month);
+  }
+
+  bool get _isDark =>
+      themeMode == ThemeMode.dark ||
+      (themeMode == ThemeMode.system &&
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark);
+
+  /// Quick add and Budget progress widgets. Quick add never shows a number.
+  /// Budget progress shows only names and percentages unless the person
+  /// allowed amounts; the private vault is never part of either.
+  void _syncExtraWidgets(bool show, DateTime month) {
+    final t = palette.tokens(_isDark);
+    WidgetSync.pushQuick(
+      title: tr('Add to Arthiq'),
+      expense: tr('Expense'),
+      income: tr('Income'),
+      transfer: tr('Transfer'),
+      bg: t.surface.toARGB32(),
+      fg: t.text.toARGB32(),
+      muted: t.muted.toARGB32(),
+      accent: t.gold.toARGB32(),
+      expenseColor: Pal.expense.toARGB32(),
+      incomeColor: Pal.income.toARGB32(),
+    );
+
+    final rows = <({double ratio, Map<String, Object> row})>[];
+    for (final b in budgets) {
+      final spent = spentFor(b, month);
+      final ratio = b.cap <= 0 ? 0.0 : spent / b.cap;
+      final cat = b.categoryId == null
+          ? null
+          : categories.where((c) => c.id == b.categoryId).firstOrNull;
+      final name = b.categoryId == null
+          ? tr('Overall budget')
+          : tr(cat?.name ?? 'Category');
+      final color = ratio > 1
+          ? Pal.expense
+          : (ratio >= 0.8 ? const Color(0xFFE5A23C) : t.gold);
+      rows.add((
+        ratio: ratio,
+        row: {
+          'name': name,
+          'sub': show
+              ? '${Fmt.money(spent, currency, compact: true)} / ${Fmt.money(b.cap, currency, compact: true)}'
+              : Fmt.percent(ratio),
+          'pct': ratio.clamp(0.0, 1.0).toDouble(),
+          'color': color.toARGB32(),
+        },
+      ));
+    }
+    rows.sort((a, b) => b.ratio.compareTo(a.ratio));
+    WidgetSync.pushBudgets(
+      title: tr('Budgets'),
+      month: Fmt.monthShort(month),
+      empty: tr('No budgets yet. Add one from More, then Budgets.'),
+      rows: jsonEncode([for (final r in rows.take(4)) r.row]),
+      bg: t.surface.toARGB32(),
+      fg: t.text.toARGB32(),
+      muted: t.muted.toARGB32(),
+      track: t.surface2.toARGB32(),
     );
   }
 
@@ -673,13 +739,40 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteGoal(int id) async {
+    await _db.deleteWhere('goal_log', 'goal_id = ?', [id]);
     await _db.delete('goals', id);
     await _reload();
   }
 
-  Future<void> contribute(Goal g, double amount) =>
-      saveGoal(g.copyWith(
-          saved: (g.saved + amount).clamp(0.0, double.infinity).toDouble()));
+  Goal? goalById(int id) {
+    for (final g in goals) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  /// Newest first.
+  List<GoalLog> logsOf(Goal g) =>
+      goalLogs.where((l) => l.goalId == g.id).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+
+  /// Puts money into a goal (positive) or takes it out (negative) and keeps a
+  /// line in the goal's history. A withdrawal never goes below zero.
+  Future<void> contribute(Goal g, double amount, {String note = ''}) async {
+    final next = (g.saved + amount).clamp(0.0, double.infinity).toDouble();
+    final moved = next - g.saved;
+    if (moved == 0 || g.id == null) return;
+    await _db.update('goals', g.copyWith(saved: next).toMap());
+    await _db.insert(
+        'goal_log',
+        GoalLog(
+                goalId: g.id!,
+                amount: moved,
+                date: DateTime.now().millisecondsSinceEpoch,
+                note: note)
+            .toMap());
+    await _reload();
+  }
 
   Future<void> addRecurring(Recurring r) async {
     await _db.insert('recurring', r.toMap());
@@ -1005,6 +1098,7 @@ class AppState extends ChangeNotifier {
     themeMode = m;
     await _prefs.setInt('theme', m.index);
     notifyListeners();
+    _syncWidget();
   }
 
   // ───────────────────────── SMS tracking ─────────────────────────
@@ -1185,6 +1279,7 @@ class AppState extends ChangeNotifier {
         'recurring': recurring.map((e) => e.toMap()).toList(),
         'loans': loans.map((e) => e.toMap()).toList(),
         'loan_records': loanRecords.map((e) => e.toMap()).toList(),
+        'goal_log': goalLogs.map((e) => e.toMap()).toList(),
         'assets': assets.map((e) => e.toMap()).toList(),
         'merchant_rules': [
           for (final e in rules.entries)

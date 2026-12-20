@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'cloud.dart';
@@ -66,6 +68,43 @@ String? safeHttps(Object? v) {
   final s = (v ?? '').toString().trim();
   final u = Uri.tryParse(s);
   return (u != null && u.scheme == 'https' && u.host.isNotEmpty) ? s : null;
+}
+
+/// A newer release found when the app opened, ready to offer.
+class PendingUpdate {
+  PendingUpdate(this.release, this.file, this.current);
+  final ReleaseInfo release;
+  final (String url, String sha) file;
+  final String current;
+}
+
+/// Quietly looks for a newer Arthiq when the app opens. A version the person
+/// has said "Later" to is not offered again; the next version is.
+class UpdatePrompt {
+  static const _skipKey = 'update_skipped';
+
+  static Future<PendingUpdate?> find() async {
+    if (!Updater.configured) return null;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final r = await Updater.latest().timeout(const Duration(seconds: 8));
+      if (r == null || compareVersions(r.version, info.version) <= 0) return null;
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(_skipKey) == r.version) return null;
+      final f = await Updater.fileFor(r);
+      if (f == null) return null;
+      return PendingUpdate(r, f, info.version);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> skip(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_skipKey, version);
+    } catch (_) {}
+  }
 }
 
 /// Checks for a newer Arthiq and downloads it. Sends nothing about the person.

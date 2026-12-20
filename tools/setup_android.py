@@ -73,7 +73,9 @@ else:
     print("READ_SMS permission already present")
 
 for perm in ("android.permission.INTERNET", "android.permission.USE_BIOMETRIC",
-             "android.permission.REQUEST_INSTALL_PACKAGES"):
+             "android.permission.REQUEST_INSTALL_PACKAGES",
+             "android.permission.POST_NOTIFICATIONS",
+             "android.permission.RECEIVE_BOOT_COMPLETED"):
     if perm not in xml:
         xml = xml.replace(
             "<application",
@@ -100,6 +102,51 @@ if widget_src.exists():
         )
         xml = xml.replace("</application>", receiver + "</application>", 1)
         print("Added home-screen widget")
+
+# Quick add and Budget progress widgets (plain Kotlin and RemoteViews).
+widgets_src = patch / "ArthiqWidgets.kt"
+if widgets_src.exists():
+    (target.parent / "ArthiqWidgets.kt").write_text(
+        widgets_src.read_text(encoding="utf-8").replace("__PKG__", package),
+        encoding="utf-8",
+    )
+    for cls, info, label in (
+        ("ArthiqQuickWidget", "arthiq_quick_widget_info", "Arthiq quick add"),
+        ("ArthiqBudgetWidget", "arthiq_budget_widget_info", "Arthiq budgets"),
+    ):
+        if cls not in xml:
+            rcv = (
+                '    <receiver android:name="' + package + '.' + cls + '" '
+                'android:exported="false" android:label="' + label + '">\n'
+                '            <intent-filter>\n'
+                '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>\n'
+                '            </intent-filter>\n'
+                '            <meta-data android:name="android.appwidget.provider" '
+                'android:resource="@xml/' + info + '"/>\n'
+                '        </receiver>\n    '
+            )
+            xml = xml.replace("</application>", rcv + "</application>", 1)
+            print("Added widget:", label)
+
+# Daily update check + notification (plain Kotlin, no extra packages).
+updates_src = patch / "ArthiqUpdates.kt"
+if updates_src.exists():
+    (target.parent / "ArthiqUpdates.kt").write_text(
+        updates_src.read_text(encoding="utf-8").replace("__PKG__", package),
+        encoding="utf-8",
+    )
+    if "UpdateReceiver" not in xml:
+        receivers = (
+            '    <receiver android:name="' + package + '.UpdateReceiver" android:exported="false"/>\n'
+            '        <receiver android:name="' + package + '.UpdateBootReceiver" android:exported="true">\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n'
+            '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n'
+            '            </intent-filter>\n'
+            '        </receiver>\n    '
+        )
+        xml = xml.replace("</application>", receivers + "</application>", 1)
+        print("Added update notification receivers")
 
 if "arthiq_file_paths" not in xml:
     provider = (
