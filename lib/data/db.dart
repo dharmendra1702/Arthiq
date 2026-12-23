@@ -37,6 +37,11 @@ class AppDb {
     'ALTER TABLE recurring ADD COLUMN auto INTEGER NOT NULL DEFAULT 1',
   ];
 
+  /// Column added in version 7: planned transfers need a destination account.
+  static const _v7 = [
+    'ALTER TABLE recurring ADD COLUMN to_account_id INTEGER',
+  ];
+
   /// Table added in version 5 (asset manager).
   static const _assetTables = [
     'CREATE TABLE assets(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, invested REAL NOT NULL, value REAL NOT NULL, quantity REAL NOT NULL DEFAULT 0, symbol TEXT, color INTEGER NOT NULL, date INTEGER NOT NULL, updated INTEGER NOT NULL, note TEXT)',
@@ -54,7 +59,7 @@ class AppDb {
     'CREATE INDEX idx_tx_date ON transactions(date)',
     'CREATE TABLE budgets(id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER, cap REAL NOT NULL)',
     'CREATE TABLE goals(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, target REAL NOT NULL, saved REAL NOT NULL, color INTEGER NOT NULL)',
-    'CREATE TABLE recurring(id INTEGER PRIMARY KEY AUTOINCREMENT, type INTEGER NOT NULL, amount REAL NOT NULL, account_id INTEGER NOT NULL, category_id INTEGER, note TEXT, every TEXT NOT NULL, next INTEGER NOT NULL, auto INTEGER NOT NULL DEFAULT 1)',
+    'CREATE TABLE recurring(id INTEGER PRIMARY KEY AUTOINCREMENT, type INTEGER NOT NULL, amount REAL NOT NULL, account_id INTEGER NOT NULL, category_id INTEGER, note TEXT, every TEXT NOT NULL, next INTEGER NOT NULL, auto INTEGER NOT NULL DEFAULT 1, to_account_id INTEGER)',
     ..._smsTables,
     ..._loanTables,
     ..._assetTables,
@@ -69,7 +74,7 @@ class AppDb {
     final path = p.join(await getDatabasesPath(), 'arthiq.db');
     return openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: (db, v) async {
         for (final sql in _schema) {
           await db.execute(sql);
@@ -101,6 +106,11 @@ class AppDb {
         }
         if (from < 6) {
           for (final sql in _goalLogTables) {
+            await db.execute(sql);
+          }
+        }
+        if (from < 7) {
+          for (final sql in _v7) {
             await db.execute(sql);
           }
         }

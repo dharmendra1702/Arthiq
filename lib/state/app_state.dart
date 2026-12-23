@@ -607,7 +607,8 @@ class AppState extends ChangeNotifier {
   Future<void> deleteAccount(int id) async {
     await _db.deleteWhere(
         'transactions', 'account_id = ? OR to_account_id = ?', [id, id]);
-    await _db.deleteWhere('recurring', 'account_id = ?', [id]);
+    await _db.deleteWhere(
+        'recurring', 'account_id = ? OR to_account_id = ?', [id, id]);
     await _db.detachPendingAccount(id);
     await _db.delete('accounts', id);
     await _reload();
@@ -794,6 +795,7 @@ class AppState extends ChangeNotifier {
         type: r.type,
         amount: r.amount,
         accountId: r.accountId,
+        toAccountId: r.toAccountId,
         categoryId: r.categoryId,
         note: r.note,
         date: DateTime.now().millisecondsSinceEpoch,
@@ -842,6 +844,7 @@ class AppState extends ChangeNotifier {
             type: r.type,
             amount: r.amount,
             accountId: r.accountId,
+            toAccountId: r.toAccountId,
             categoryId: r.categoryId,
             note: r.note,
             date: next.millisecondsSinceEpoch,

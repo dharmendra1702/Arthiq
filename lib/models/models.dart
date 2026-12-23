@@ -298,6 +298,7 @@ class Recurring {
   final TxType type;
   final double amount;
   final int accountId;
+  final int? toAccountId; // only for a transfer: where the money goes
   final int? categoryId;
   final String note;
   final String every; // once | daily | weekly | monthly
@@ -309,6 +310,7 @@ class Recurring {
     required this.type,
     required this.amount,
     required this.accountId,
+    this.toAccountId,
     this.categoryId,
     this.note = '',
     required this.every,
@@ -321,6 +323,7 @@ class Recurring {
         type: type,
         amount: amount,
         accountId: accountId,
+        toAccountId: toAccountId,
         categoryId: categoryId,
         note: note,
         every: every,
@@ -333,6 +336,7 @@ class Recurring {
         'type': type.index,
         'amount': amount,
         'account_id': accountId,
+        'to_account_id': toAccountId,
         'category_id': categoryId,
         'note': note,
         'every': every,
@@ -345,6 +349,7 @@ class Recurring {
         type: TxType.values[m['type'] as int],
         amount: (m['amount'] as num).toDouble(),
         accountId: m['account_id'] as int,
+        toAccountId: m['to_account_id'] as int?,
         categoryId: m['category_id'] as int?,
         note: (m['note'] as String?) ?? '',
         every: m['every'] as String,
