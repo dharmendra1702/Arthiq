@@ -536,17 +536,29 @@ class _RecurringTab extends StatelessWidget {
                       child: Text(
                           r.note.isNotEmpty
                               ? r.note
-                              : (s.cat(r.categoryId)?.name ?? 'Planned'),
+                              : (r.type == TxType.transfer
+                                  ? 'Transfer'
+                                  : (s.cat(r.categoryId)?.name ?? 'Planned')),
                           style: const TextStyle(
                               fontWeight: FontWeight.w700, fontSize: 16)),
                     ),
                     Text(s.money(r.amount), style: AppText.display(20)),
                   ]),
+                  if (r.type == TxType.transfer) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                        '${s.acc(r.accountId)?.name ?? ''} → ${s.acc(r.toAccountId)?.name ?? ''}',
+                        style: TextStyle(color: t.muted, fontSize: 12.5)),
+                  ],
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
                       child: GoldButton(
-                          label: r.type == TxType.income ? 'Received' : 'Pay',
+                          label: switch (r.type) {
+                            TxType.income => 'Received',
+                            TxType.transfer => 'Transfer now',
+                            _ => 'Pay',
+                          },
                           onTap: () => s.payPlanned(r)),
                     ),
                     const SizedBox(width: 10),
@@ -563,7 +575,12 @@ class _RecurringTab extends StatelessWidget {
             final r = s.recurring[i];
             final cat = s.cat(r.categoryId);
             final next = DateTime.fromMillisecondsSinceEpoch(r.next);
-            final color = r.type == TxType.income ? Pal.income : Pal.expense;
+            final color = switch (r.type) {
+              TxType.income => Pal.income,
+              TxType.transfer => t.gold2,
+              _ => Pal.expense,
+            };
+            final isTransfer = r.type == TxType.transfer;
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: AuCard(
@@ -576,7 +593,11 @@ class _RecurringTab extends StatelessWidget {
                         color: color.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Icon(iconFor(cat?.icon ?? 'other'), color: color),
+                      child: Icon(
+                          isTransfer
+                              ? Icons.swap_horiz_rounded
+                              : iconFor(cat?.icon ?? 'other'),
+                          color: color),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -586,10 +607,18 @@ class _RecurringTab extends StatelessWidget {
                           Text(
                               r.note.isNotEmpty
                                   ? r.note
-                                  : (cat?.name ?? 'Recurring'),
+                                  : (isTransfer
+                                      ? 'Transfer'
+                                      : (cat?.name ?? 'Recurring')),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w700, fontSize: 15.5)),
                           const SizedBox(height: 3),
+                          if (isTransfer) ...[
+                            Text(
+                                '${s.acc(r.accountId)?.name ?? ''} → ${s.acc(r.toAccountId)?.name ?? ''}',
+                                style: TextStyle(color: t.muted, fontSize: 12.5)),
+                            const SizedBox(height: 2),
+                          ],
                           Text(
                               '${r.every == 'once' ? 'One time' : r.every[0].toUpperCase() + r.every.substring(1)} · ${r.auto ? 'auto' : 'ask first'} · ${Fmt.day(next)}',
                               style: TextStyle(color: t.muted, fontSize: 12.5)),

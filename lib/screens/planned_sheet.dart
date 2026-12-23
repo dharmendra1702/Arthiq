@@ -18,8 +18,9 @@ Future<void> showPlannedSheet(BuildContext context) {
   }
   final amount = TextEditingController();
   final note = TextEditingController();
-  var income = false;
+  var type = TxType.expense;
   var accountId = s.accounts.first.id!;
+  int? toAccountId;
   int? categoryId;
   var every = 'monthly';
   var auto = false;
@@ -31,6 +32,22 @@ Future<void> showPlannedSheet(BuildContext context) {
       builder: (ctx, setS) {
         final t = ctx.t;
         final cats = s.categoryList;
+        final transfer = type == TxType.transfer;
+        void pick(TxType v) {
+          if (v == TxType.transfer) {
+            if (s.accounts.length < 2) {
+              toast(ctx, 'Add a second account to plan a transfer');
+              return;
+            }
+            toAccountId ??=
+                s.accounts.firstWhere((a) => a.id != accountId).id;
+            if (toAccountId == accountId) {
+              toAccountId = s.accounts.firstWhere((a) => a.id != accountId).id;
+            }
+          }
+          setS(() => type = v);
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -38,14 +55,20 @@ Future<void> showPlannedSheet(BuildContext context) {
               AuChip(
                   label: 'Expense',
                   color: Pal.expense,
-                  selected: !income,
-                  onTap: () => setS(() => income = false)),
+                  selected: type == TxType.expense,
+                  onTap: () => pick(TxType.expense)),
               const SizedBox(width: 8),
               AuChip(
                   label: 'Income',
                   color: Pal.income,
-                  selected: income,
-                  onTap: () => setS(() => income = true)),
+                  selected: type == TxType.income,
+                  onTap: () => pick(TxType.income)),
+              const SizedBox(width: 8),
+              AuChip(
+                  label: 'Transfer',
+                  color: t.gold2,
+                  selected: transfer,
+                  onTap: () => pick(TxType.transfer)),
             ]),
             const SizedBox(height: 14),
             TextField(
@@ -58,26 +81,57 @@ Future<void> showPlannedSheet(BuildContext context) {
             TextField(
               controller: note,
               decoration: InputDecoration(
-                  hintText: tr('What is it? (rent, Netflix, salary)')),
+                  hintText: tr(transfer
+                      ? 'What is it? (savings, rent money)'
+                      : 'What is it? (rent, Netflix, salary)')),
             ),
             const SizedBox(height: 14),
+            if (transfer)
+              Text('From',
+                  style: TextStyle(
+                      color: t.muted, fontWeight: FontWeight.w600, fontSize: 12.5)),
+            if (transfer) const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final a in s.accounts)
                 AuChip(
                     label: a.name,
                     color: a.colorValue,
                     selected: accountId == a.id,
-                    onTap: () => setS(() => accountId = a.id!)),
+                    onTap: () => setS(() {
+                          accountId = a.id!;
+                          if (transfer && toAccountId == accountId) {
+                            toAccountId = s.accounts
+                                .firstWhere((x) => x.id != accountId)
+                                .id;
+                          }
+                        })),
             ]),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final c in cats)
-                AuChip(
-                    label: c.name,
-                    color: c.colorValue,
-                    selected: categoryId == c.id,
-                    onTap: () => setS(() => categoryId = c.id)),
-            ]),
+            if (transfer) ...[
+              const SizedBox(height: 12),
+              Text('To',
+                  style: TextStyle(
+                      color: t.muted, fontWeight: FontWeight.w600, fontSize: 12.5)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final a in s.accounts)
+                  if (a.id != accountId)
+                    AuChip(
+                        label: a.name,
+                        color: a.colorValue,
+                        selected: toAccountId == a.id,
+                        onTap: () => setS(() => toAccountId = a.id)),
+              ]),
+            ] else ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in cats)
+                  AuChip(
+                      label: c.name,
+                      color: c.colorValue,
+                      selected: categoryId == c.id,
+                      onTap: () => setS(() => categoryId = c.id)),
+              ]),
+            ],
             const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final e in const ['once', 'daily', 'weekly', 'monthly'])
@@ -124,12 +178,18 @@ Future<void> showPlannedSheet(BuildContext context) {
                   toast(ctx, 'Enter an amount');
                   return;
                 }
+                if (transfer &&
+                    (toAccountId == null || toAccountId == accountId)) {
+                  toast(ctx, 'Pick two different accounts');
+                  return;
+                }
                 final nav = Navigator.of(ctx);
                 await s.addRecurring(Recurring(
-                  type: income ? TxType.income : TxType.expense,
+                  type: type,
                   amount: a,
                   accountId: accountId,
-                  categoryId: categoryId,
+                  toAccountId: transfer ? toAccountId : null,
+                  categoryId: transfer ? null : categoryId,
                   note: note.text.trim(),
                   every: every,
                   next: DateTime(due.year, due.month, due.day, 9)

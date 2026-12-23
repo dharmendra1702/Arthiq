@@ -166,7 +166,6 @@ class _AddSheetState extends State<_AddSheet> {
     setState(() {
       type = t;
       if (t == TxType.transfer) {
-        repeat = 'none'; // transfers cannot repeat
         toAccountId ??= s.accounts
             .where((a) => a.id != accountId)
             .map((a) => a.id)
@@ -267,11 +266,12 @@ class _AddSheetState extends State<_AddSheet> {
       if (widget.pending != null) {
         await s.finishPending(widget.pending!, tx);
       }
-      if (repeat != 'none' && type != TxType.transfer) {
+      if (repeat != 'none') {
         await s.addRecurring(Recurring(
           type: type,
           amount: amt,
           accountId: accountId!,
+          toAccountId: tx.toAccountId,
           categoryId: tx.categoryId,
           note: tx.note,
           every: repeat,
@@ -685,7 +685,7 @@ class _AddSheetState extends State<_AddSheet> {
                             _pickTime)),
                   ],
                 ),
-                if (!isEdit && type != TxType.transfer) ...[
+                if (!isEdit) ...[
                   const SizedBox(height: 12),
                   _RepeatPicker(
                     value: repeat,
