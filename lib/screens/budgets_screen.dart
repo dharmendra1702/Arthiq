@@ -520,6 +520,7 @@ class _RecurringTab extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: AuCard(
+              onTap: () => showPlannedSheet(context, edit: r),
               borderColor: Pal.warn.withValues(alpha: 0.6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -584,6 +585,7 @@ class _RecurringTab extends StatelessWidget {
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: AuCard(
+                onTap: () => showPlannedSheet(context, edit: r),
                 child: Row(
                   children: [
                     Container(

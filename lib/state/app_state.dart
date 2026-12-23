@@ -781,6 +781,13 @@ class AppState extends ChangeNotifier {
     await runRecurring();
   }
 
+  /// Saves changes to a planned payment you edited.
+  Future<void> saveRecurring(Recurring r) async {
+    await _db.update('recurring', r.toMap());
+    await _load();
+    await runRecurring();
+  }
+
   /// Planned payments that ask first and are now due.
   List<Recurring> get duePlanned {
     final now = DateTime.now().millisecondsSinceEpoch;

@@ -10,21 +10,29 @@ import '../widgets/tx.dart';
 
 /// Create a planned payment: one time or repeating, posted automatically
 /// or only when you tap Pay.
-Future<void> showPlannedSheet(BuildContext context) {
+Future<void> showPlannedSheet(BuildContext context, {Recurring? edit}) {
   final s = context.read<AppState>();
   if (s.accounts.isEmpty) {
     toast(context, 'Add an account first');
     return Future.value();
   }
-  final amount = TextEditingController();
-  final note = TextEditingController();
-  var type = TxType.expense;
-  var accountId = s.accounts.first.id!;
-  int? toAccountId;
-  int? categoryId;
-  var every = 'monthly';
-  var auto = false;
-  var due = DateTime.now().add(const Duration(days: 1));
+  String plain(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+  final amount =
+      TextEditingController(text: edit == null ? '' : plain(edit.amount));
+  final note = TextEditingController(text: edit?.note ?? '');
+  var type = edit?.type ?? TxType.expense;
+  // An account that was deleted can no longer be picked: fall back to the first.
+  var accountId = s.acc(edit?.accountId) != null
+      ? edit!.accountId
+      : s.accounts.first.id!;
+  int? toAccountId = s.acc(edit?.toAccountId) != null ? edit!.toAccountId : null;
+  int? categoryId = edit?.categoryId;
+  var every = edit?.every ?? 'monthly';
+  var auto = edit?.auto ?? false;
+  var due = edit != null
+      ? DateTime.fromMillisecondsSinceEpoch(edit.next)
+      : DateTime.now().add(const Duration(days: 1));
   return showAuSheet<void>(
     context,
     title: 'Planned payment',
@@ -144,7 +152,7 @@ Future<void> showPlannedSheet(BuildContext context) {
             ]),
             const SizedBox(height: 10),
             AuChip(
-              label: 'First due ${Fmt.day(due)}',
+              label: '${edit == null ? 'First' : 'Next'} due ${Fmt.day(due)}',
               icon: Icons.event_rounded,
               selected: true,
               onTap: () async {
@@ -184,7 +192,8 @@ Future<void> showPlannedSheet(BuildContext context) {
                   return;
                 }
                 final nav = Navigator.of(ctx);
-                await s.addRecurring(Recurring(
+                final item = Recurring(
+                  id: edit?.id,
                   type: type,
                   amount: a,
                   accountId: accountId,
@@ -195,7 +204,12 @@ Future<void> showPlannedSheet(BuildContext context) {
                   next: DateTime(due.year, due.month, due.day, 9)
                       .millisecondsSinceEpoch,
                   auto: auto,
-                ));
+                );
+                if (edit == null) {
+                  await s.addRecurring(item);
+                } else {
+                  await s.saveRecurring(item);
+                }
                 nav.pop();
               },
             ),
